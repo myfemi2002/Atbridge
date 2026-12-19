@@ -1,0 +1,15 @@
+backend/.env
+frontend/.env
+/.env
+/.env.local
+backend/*.sqlite3
+backend/private_uploads/
+private_uploads/
+backend/__pycache__/
+backend/**/__pycache__/
+frontend/node_modules/
+frontend/dist/
+ui_ux/extracted/
+*.log
+*.crdownload
+~$*

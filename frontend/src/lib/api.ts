@@ -1,0 +1,934 @@
+const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
+
+export interface ApiUser {
+  id: number;
+  email: string;
+  first_name: string;
+  last_name: string;
+  phone?: string | null;
+  role: string;
+  is_active: boolean;
+  must_change_password: boolean;
+  is_super_admin?: boolean;
+  created_at?: string;
+  profile?: ApiProfile | null;
+  permissions?: string[];
+}
+
+export interface ApiProfile {
+  customer_reference?: string | null;
+  other_names?: string | null;
+  date_of_birth?: string | null;
+  address?: string | null;
+  state?: string | null;
+  local_government?: string | null;
+  city?: string | null;
+  nationality?: string | null;
+  nin_last4?: string | null;
+  identity_type?: string | null;
+  identity_expiry_date?: string | null;
+  gender?: string | null;
+  marital_status?: string | null;
+  employment_category?: string | null;
+  employer?: string | null;
+  business_name?: string | null;
+  business_address?: string | null;
+  state_of_employment?: string | null;
+  local_government_of_employment?: string | null;
+  department?: string | null;
+  staff_id?: string | null;
+  payroll_number?: string | null;
+  job_designation?: string | null;
+  salary_grade_level?: string | null;
+  employment_date?: string | null;
+  employment_status?: string | null;
+  gross_monthly_salary?: string | null;
+  net_monthly_salary?: string | null;
+  existing_loan_deductions?: string | null;
+  financial_commitments?: string | null;
+  other_income?: string | null;
+  bank_name?: string | null;
+  bank_account_last4?: string | null;
+  bank_account_holder_name?: string | null;
+  salary_account?: boolean | null;
+  next_of_kin_name?: string | null;
+  kyc_status?: string | null;
+  onboarding_stage?: number | null;
+  onboarding_status?: string | null;
+}
+
+export interface OnboardingDocument { id: number; document_type: string; original_name: string; mime_type: string; size_bytes: number; status: string; created_at: string; }
+export interface OnboardingState { user: ApiUser; progress: { current_step: number; completion_percent: number; status: string; correction_note?: string | null; submitted_at?: string | null }; documents: OnboardingDocument[]; next_of_kin?: Record<string, string | null> | null; guarantors: Array<Record<string, unknown>>; submission?: { reference: string; status: string; submitted_at: string } | null; draft: Record<string, Record<string, unknown>>; }
+export interface AdminCustomerDetail {
+  user: ApiUser;
+  onboarding: OnboardingState['progress'];
+  documents: OnboardingDocument[];
+  next_of_kin?: Record<string, string | null> | null;
+  guarantors: Array<Record<string, unknown>>;
+  submission?: { reference: string; status: string; submitted_at: string } | null;
+  applications: CustomerLoanApplication[];
+  loans: ApiLoan[];
+  repayments: Array<{ id: number; loan_id: number; reference: string; amount: string; status: string; received_at: string }>;
+  transactions: Array<{ date: string; reference: string; type: string; loan_reference?: string | null; amount: string; status: string }>;
+  activity: Array<{ id: number; actor_id?: number | null; action: string; entity_type: string; entity_id?: string | null; outcome: string; details: string; created_at: string }>;
+  summary: { active_loans: number; outstanding_balance: string; total_repaid: string; profile_completion: number; kyc_status: string };
+  deletion_eligibility: { applications: number; loans: number; repayments: number; disbursements: number; journal_lines: number; outstanding_balance: string; archive_allowed: boolean; permanent_deletion_allowed: boolean; reason: string };
+}
+export interface ReferenceOption { id?: number; code?: string; name: string; state_id?: number; }
+
+export interface LoanProduct {
+  id: number;
+  name: string;
+  slug: string;
+  description: string;
+  min_amount: string;
+  max_amount: string;
+  annual_rate: string;
+  term_months: number;
+  term_days?: number | null;
+  min_term_days?: number | null;
+  max_term_days?: number | null;
+  repayment_frequency: string;
+  interest_method: string;
+  is_published: boolean;
+  status?: string;
+  category?: string;
+  rate_period?: string;
+  min_term_months?: number;
+  max_term_months?: number;
+  repayment_frequencies?: string[];
+  fees?: Array<Record<string, unknown>>;
+  penalties?: Array<Record<string, unknown>>;
+  eligibility?: Record<string, unknown>;
+  security?: Record<string, unknown>;
+  approval?: Record<string, unknown>;
+  applications_count?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface LoanQuote {
+  principal: string;
+  interest_amount: string;
+  total_repayable: string;
+  installment_amount: string;
+  term_months: number;
+  interest_method: string;
+}
+
+export interface LoanProductVersion {
+  id: number;
+  product_id: number;
+  version: number;
+  snapshot_json: string;
+  changed_by_id?: number | null;
+  effective_at: string;
+  created_at: string;
+}
+
+export interface OfferLetterTemplateVersion {
+  id: number;
+  template_id: number;
+  version: number;
+  content_html: string;
+  content_text: string;
+  content_hash: string;
+  status: string;
+  created_by_id?: number | null;
+  created_at: string;
+  reviews?: Array<{ id: number; reviewer_id: number; decision: string; reason: string; override: boolean; created_at: string }>;
+  published_at?: string | null;
+  archived_at?: string | null;
+}
+
+export interface OfferLetterTemplate {
+  id: number;
+  name: string;
+  description: string;
+  assigned_product_id?: number | null;
+  assigned_product_name?: string | null;
+  assigned_products: Array<{ id: number; name: string; is_default: boolean }>;
+  status: string;
+  created_by_id?: number | null;
+  updated_by_id?: number | null;
+  created_at: string;
+  updated_at: string;
+  current_version?: number | null;
+  versions: OfferLetterTemplateVersion[];
+}
+
+export interface AdminOfferLetterTemplateOption {
+  id: number;
+  name: string;
+  version: number;
+  is_default: boolean;
+}
+
+export interface CreditAssessment {
+  id: number;
+  reference: string;
+  customer_id: number;
+  application_id?: number | null;
+  product_id?: number | null;
+  template_id?: number | null;
+  template_version?: number | null;
+  mode: string;
+  status: string;
+  customer_category: string;
+  score?: number | null;
+  risk_level: string;
+  recommendation: string;
+  version: number;
+  triggered_by: string;
+  created_by_id?: number | null;
+  created_at: string;
+  result: {
+    customer?: { id: number; name: string; email: string; reference?: string | null };
+    financial_analysis?: Record<string, string | number | null>;
+    verification?: Record<string, unknown>;
+    score_breakdown?: Array<Record<string, unknown>>;
+    risks?: Array<{ code: string; label: string; severity: string; precaution: string }>;
+    precautions?: string[];
+    missing_information?: string[];
+    policy?: Record<string, unknown>;
+  };
+}
+
+export interface CreditAssessmentListResponse { items: CreditAssessment[]; total: number; stats: Record<string, number>; }
+export interface CreditAssessmentTemplate { id: number; name: string; description: string; status: string; version: number; criteria: Array<Record<string, unknown>>; risk_rules: Array<Record<string, unknown>>; assessment_information?: Array<Record<string, unknown>>; supporting_documents?: Array<Record<string, unknown>>; verification_requirements?: Array<Record<string, unknown>>; eligibility_rules?: Array<Record<string, unknown>>; precautions?: Array<Record<string, unknown>>; assignments: Array<{ product_id?: number | null; category_id?: number | null; is_default: boolean }>; published_at?: string | null; updated_at?: string; }
+export interface CreditAssessmentCategory { id: number; code: string; name: string; description: string; is_active: boolean; requirements: Record<string, unknown>; }
+export interface CreditAssessmentConfiguration { id: number; config_type: string; name: string; description: string; status: string; version: number; payload: Record<string, unknown>; created_at: string; updated_at: string; published_at?: string | null; }
+export interface CreditAssessmentCustomer { id: number; name: string; email: string; phone?: string | null; reference?: string | null; category?: string | null; kyc_status?: string | null; }
+
+export interface ApiInstallment {
+  installment_number: number;
+  due_date: string;
+  principal_due: string;
+  interest_due: string;
+  principal_paid: string;
+  interest_paid: string;
+  status: string;
+}
+
+export interface ApiLoan {
+  id: number;
+  reference: string;
+  application_id: number;
+  customer_id: number;
+  principal: string;
+  interest_amount: string;
+  total_repayable: string;
+  principal_outstanding: string;
+  interest_outstanding: string;
+  term_months: number;
+  status: string;
+  disbursed_at: string;
+  schedule_version: number;
+  installments: ApiInstallment[];
+}
+
+export interface CustomerDashboardTransaction {
+  date: string;
+  reference: string;
+  title: string;
+  counterparty: string;
+  category: string;
+  amount: string;
+  direction: 'credit' | 'debit';
+  status: string;
+}
+
+export interface LoanApplicantSummary {
+  id: number;
+  customer_reference?: string | null;
+  full_name: string;
+  photo_url?: string | null;
+  email: string;
+  phone?: string | null;
+  account_status: string;
+  registration_status?: string | null;
+  kyc_status: string;
+  onboarding_completion: number;
+  registration_date: string;
+  employment_category?: string | null;
+}
+
+export interface CustomerLoanApplication {
+  id: number;
+  reference: string;
+  applicant_id: number;
+  product_id: number;
+  purpose: string;
+  initiated_by_id?: number | null;
+  assigned_to_id?: number | null;
+  assigned_by_id?: number | null;
+  assigned_at?: string | null;
+  amount: string;
+  term_months: number;
+  term_days?: number | null;
+  default_interest_rate?: string | null;
+  proposed_interest_rate?: string | null;
+  approved_interest_rate?: string | null;
+  interest_adjustment_reason?: string | null;
+  interest_adjustment_requested_by_id?: number | null;
+  interest_adjustment_approved_by_id?: number | null;
+  interest_adjustment_requested_at?: string | null;
+  interest_adjustment_approved_at?: string | null;
+  terms_version?: number;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  applicant?: LoanApplicantSummary | null;
+  loan_product_name?: string | null;
+  forwarded_by_name?: string | null;
+  forwarded_at?: string | null;
+}
+
+export interface LoanApplicationDraft {
+  id: number;
+  customer_id: number;
+  product_id?: number | null;
+  data: Record<string, unknown>;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LoanApplicationStatusHistory {
+  id: number;
+  application_id: number;
+  from_status?: string | null;
+  to_status: string;
+  changed_by_id?: number | null;
+  reason: string;
+  created_at: string;
+  actor_name?: string | null;
+}
+
+export interface CustomerDashboard {
+  user: ApiUser;
+  onboarding: {
+    current_step: number;
+    completion_percent: number;
+    status: string;
+    correction_note?: string | null;
+    submitted_at?: string | null;
+  };
+  applications: CustomerLoanApplication[];
+  account_balance: string | null;
+  total_savings: string;
+  total_thrift: string;
+  active_savings_plans: number;
+  active_thrift_plans: number;
+  loans: ApiLoan[];
+  transactions: CustomerDashboardTransaction[];
+  notifications: Array<{ id: string; text: string; time: string; read: boolean }>;
+}
+
+export interface AdminDashboardMetrics {
+  customers: number;
+  active_customers: number;
+  inactive_customers: number;
+  verified_customers: number;
+  unverified_customers: number;
+  incomplete_onboarding: number;
+  new_customers: number;
+  pending_kyc: number;
+  applications: number;
+  draft_applications: number;
+  submitted_applications: number;
+  approved_applications: number;
+  rejected_applications: number;
+  pending_applications: number;
+  published_products: number;
+  active_loans: number;
+  total_disbursements: string;
+  total_repayments: string;
+  principal_outstanding: string;
+  interest_outstanding: string;
+  overdue_loans: number;
+  defaulted_loans: number;
+  interest_income: string;
+  pending_approvals: number;
+  recent_transactions: AdminDashboardTransaction[];
+}
+
+export interface AdminDashboardTransaction {
+  date: string;
+  reference: string;
+  customer: string;
+  title: string;
+  amount: string;
+  direction: 'credit' | 'debit';
+  status: string;
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+function csrfToken(): string | undefined {
+  return document.cookie.split('; ').find((item) => item.startsWith('atbridge_csrf='))?.split('=')[1];
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const method = (init.method ?? 'GET').toUpperCase();
+  const headers = new Headers(init.headers);
+  if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+    const csrf = csrfToken();
+    if (csrf) headers.set('X-CSRF-Token', decodeURIComponent(csrf));
+  }
+  const response = await fetch(`${API_URL}${path}`, { ...init, headers, credentials: 'include' });
+  if (!response.ok) {
+    if (response.status === 401 && !path.startsWith('/api/v1/auth/')) {
+      window.dispatchEvent(new CustomEvent('atbridge:auth-expired', {
+        detail: { admin: window.location.pathname.startsWith('/admin') },
+      }));
+    }
+    const body = (await response.json().catch(() => null)) as { detail?: string | Array<{msg?: string}> } | null;
+    const detail = Array.isArray(body?.detail) ? body.detail.map((item) => item.msg).filter(Boolean).join('; ') : body?.detail;
+    throw new ApiError(response.status, detail ?? 'The request could not be completed.');
+  }
+  if (response.status === 204) return undefined as T;
+  return response.json() as Promise<T>;
+}
+
+export function loginCustomer(email: string, password: string) {
+  return request<ApiUser>('/api/v1/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+}
+
+export function loginStaff(email: string, password: string) {
+  return request<ApiUser>('/api/v1/auth/staff/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+}
+
+export function registerCustomer(payload: { first_name: string; last_name: string; email: string; password: string; phone?: string; terms_accepted: boolean; privacy_accepted: boolean }) {
+  return request<ApiUser>('/api/v1/auth/register', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function updateOnboarding(payload: {
+  date_of_birth?: string;
+  address?: string;
+  state?: string;
+  nin_last4?: string;
+  gender?: string;
+  employment_category?: string;
+  employer?: string;
+  net_monthly_salary?: string;
+  next_of_kin_name?: string;
+  onboarding_stage: number;
+}) {
+  return request<ApiUser>('/api/v1/customers/me/onboarding', { method: 'PATCH', body: JSON.stringify(payload) });
+}
+
+export function getOnboarding() {
+  return request<OnboardingState>('/api/v1/customer/onboarding');
+}
+
+export function saveOnboardingDraft(step: number, data: Record<string, unknown>) {
+  return request<{ current_step: number; completion_percent: number; status: string }>('/api/v1/customer/onboarding/draft', { method: 'PATCH', body: JSON.stringify({ step, data }) });
+}
+
+export function savePersonalStep(payload: Record<string, unknown>) {
+  return request<OnboardingState>('/api/v1/customer/onboarding/personal', { method: 'PATCH', body: JSON.stringify(payload) });
+}
+
+export function saveEmploymentStep(payload: Record<string, unknown>) {
+  return request<OnboardingState>('/api/v1/customer/onboarding/employment', { method: 'PATCH', body: JSON.stringify(payload) });
+}
+
+export function saveFinancialStep(payload: Record<string, unknown>) {
+  return request<OnboardingState>('/api/v1/customer/onboarding/financial', { method: 'PATCH', body: JSON.stringify(payload) });
+}
+
+export function saveIdentityStep(payload: Record<string, unknown>) {
+  return request<OnboardingState>('/api/v1/customer/onboarding/identity', { method: 'PATCH', body: JSON.stringify(payload) });
+}
+
+export function saveNextOfKin(payload: Record<string, unknown>) {
+  return request<OnboardingState>('/api/v1/customer/onboarding/next-of-kin', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function addGuarantor(payload: Record<string, unknown>) {
+  return request<OnboardingState>('/api/v1/customer/onboarding/guarantors', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function submitOnboarding(payload: Record<string, unknown>) {
+  return request<OnboardingState>('/api/v1/customer/onboarding/submit', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function fetchReferenceStates() { return request<ReferenceOption[]>('/api/v1/reference/states'); }
+export function fetchReferenceLgas(state: string | number) { return request<ReferenceOption[]>(`/api/v1/reference/states/${encodeURIComponent(state)}/local-governments`); }
+export function fetchEmploymentCategories() { return request<ReferenceOption[]>('/api/v1/reference/employment-categories'); }
+export function fetchBanks() { return request<ReferenceOption[]>('/api/v1/reference/banks'); }
+
+export function uploadCustomerDocument(file: File, documentType: string) {
+  const body = new FormData();
+  body.append('document_type', documentType);
+  body.append('file', file);
+  return request('/api/v1/customers/me/documents', { method: 'POST', body });
+}
+
+export function logoutCustomer() {
+  return request<void>('/api/v1/auth/logout', { method: 'POST' });
+}
+
+export function requestPasswordReset(email: string) {
+  return request<{ message: string }>('/api/v1/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
+}
+
+export function fetchPublicProducts() {
+  return request<LoanProduct[]>('/api/v1/loan-products');
+}
+
+export function fetchPublicProductQuote(productId: number, amount: string, termMonths: number) {
+  const params = new URLSearchParams({ amount, term_months: String(termMonths) });
+  return request<LoanQuote>(`/api/v1/loan-products/${productId}/quote?${params.toString()}`);
+}
+
+export function fetchAdminLoanProducts() {
+  return request<LoanProduct[]>('/api/v1/admin/loan-products/manage');
+}
+
+export function fetchAdminApplications() {
+  return request<CustomerLoanApplication[]>('/api/v1/admin/loan-applications');
+}
+
+export function fetchAdminApprovals() {
+  return request<CustomerLoanApplication[]>('/api/v1/admin/loan-approvals');
+}
+
+export function fetchAdminCreditAssessments(params: { search?: string; status?: string; riskLevel?: string; skip?: number; limit?: number } = {}) {
+  const query = new URLSearchParams();
+  if (params.search) query.set('search', params.search);
+  if (params.status) query.set('status_filter', params.status);
+  if (params.riskLevel) query.set('risk_level', params.riskLevel);
+  if (params.skip !== undefined) query.set('skip', String(params.skip));
+  if (params.limit !== undefined) query.set('limit', String(params.limit));
+  return request<CreditAssessmentListResponse>(`/api/v1/admin/credit-assessments${query.toString() ? `?${query}` : ''}`);
+}
+
+export function fetchAdminCreditAssessment(assessmentId: number) {
+  return request<CreditAssessment>(`/api/v1/admin/credit-assessments/${assessmentId}`);
+}
+
+export function runAdminCreditAssessment(customerId: number, options: { applicationId?: number; productId?: number; mode?: 'general' | 'loan_specific'; proposedAmount?: string; proposedInterestRate?: string; proposedTermMonths?: number; proposedTermDays?: number; repaymentFrequency?: string } = {}) {
+  return request<CreditAssessment>('/api/v1/admin/credit-assessments/run', { method: 'POST', body: JSON.stringify({ customer_id: customerId, application_id: options.applicationId, product_id: options.productId, mode: options.mode ?? (options.applicationId ? 'loan_specific' : 'general'), proposed_amount: options.proposedAmount, proposed_interest_rate: options.proposedInterestRate, proposed_term_months: options.proposedTermMonths, proposed_term_days: options.proposedTermDays, repayment_frequency: options.repaymentFrequency ?? 'monthly' }) });
+}
+
+export function recalculateAdminCreditAssessment(assessmentId: number) {
+  return request<CreditAssessment>(`/api/v1/admin/credit-assessments/${assessmentId}/recalculate`, { method: 'POST', body: JSON.stringify({}) });
+}
+
+export async function downloadAdminCreditAssessmentReport(assessmentId: number): Promise<Blob> {
+  const response = await fetch(`${API_URL}/api/v1/admin/credit-assessments/${assessmentId}/report`, { credentials: 'include' });
+  if (!response.ok) throw new ApiError(response.status, 'The credit assessment report could not be loaded.');
+  return response.blob();
+}
+
+export function fetchAdminCreditAssessmentTemplates() {
+  return request<CreditAssessmentTemplate[]>('/api/v1/admin/credit-assessment/templates');
+}
+
+export function fetchAdminCreditAssessmentCategories() {
+  return request<CreditAssessmentCategory[]>('/api/v1/admin/credit-assessment/categories');
+}
+
+export function fetchAdminCreditAssessmentCustomers(search = '') {
+  const query = search ? `?search=${encodeURIComponent(search)}` : '';
+  return request<CreditAssessmentCustomer[]>(`/api/v1/admin/credit-assessments/customers${query}`);
+}
+
+export function createAdminCreditAssessmentCategory(payload: { code: string; name: string; description: string; requirements: Record<string, unknown>; is_active: boolean }) {
+  return request<CreditAssessmentCategory>('/api/v1/admin/credit-assessment/categories', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function updateAdminCreditAssessmentCategory(id: number, payload: { code: string; name: string; description: string; requirements: Record<string, unknown>; is_active: boolean }) {
+  return request<CreditAssessmentCategory>(`/api/v1/admin/credit-assessment/categories/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+}
+
+export function createAdminCreditAssessmentTemplate(payload: Record<string, unknown>) {
+  return request<{ id: number; name: string; status: string; version: number }>('/api/v1/admin/credit-assessment/templates', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function updateAdminCreditAssessmentTemplate(id: number, payload: Record<string, unknown>) {
+  return request<{ id: number; name: string; status: string; version: number }>(`/api/v1/admin/credit-assessment/templates/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+}
+
+export function publishAdminCreditAssessmentTemplate(id: number) {
+  return request<{ id: number; status: string; version: number }>(`/api/v1/admin/credit-assessment/templates/${id}/publish`, { method: 'POST', body: JSON.stringify({}) });
+}
+
+export function duplicateAdminCreditAssessmentTemplate(id: number) {
+  return request<{ id: number; name: string; status: string; version: number }>(`/api/v1/admin/credit-assessment/templates/${id}/duplicate`, { method: 'POST', body: JSON.stringify({}) });
+}
+
+export function archiveAdminCreditAssessmentTemplate(id: number) {
+  return request<{ id: number; status: string }>(`/api/v1/admin/credit-assessment/templates/${id}/archive`, { method: 'POST', body: JSON.stringify({}) });
+}
+
+export function assignAdminCreditAssessmentTemplate(id: number, payload: { product_ids: number[]; category_ids: number[]; default_product_id?: number | null }) {
+  return request(`/api/v1/admin/credit-assessment/templates/${id}/assign`, { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function fetchAdminCreditAssessmentConfigurations(configType = '') {
+  const query = configType ? `?config_type=${encodeURIComponent(configType)}` : '';
+  return request<CreditAssessmentConfiguration[]>(`/api/v1/admin/credit-assessment/configurations${query}`);
+}
+
+export function createAdminCreditAssessmentConfiguration(payload: { config_type: string; name: string; description: string; payload: Record<string, unknown> }) {
+  return request<CreditAssessmentConfiguration>('/api/v1/admin/credit-assessment/configurations', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function updateAdminCreditAssessmentConfiguration(id: number, payload: { config_type: string; name: string; description: string; payload: Record<string, unknown> }) {
+  return request<CreditAssessmentConfiguration>(`/api/v1/admin/credit-assessment/configurations/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+}
+
+export function publishAdminCreditAssessmentConfiguration(id: number) {
+  return request<CreditAssessmentConfiguration>(`/api/v1/admin/credit-assessment/configurations/${id}/publish`, { method: 'POST', body: JSON.stringify({}) });
+}
+
+export function archiveAdminCreditAssessmentConfiguration(id: number) {
+  return request<CreditAssessmentConfiguration>(`/api/v1/admin/credit-assessment/configurations/${id}/archive`, { method: 'POST', body: JSON.stringify({}) });
+}
+
+export function fetchAdminApprovalCount() {
+  return request<{ count: number }>('/api/v1/admin/loan-approvals/count');
+}
+
+export function fetchCurrentUser() {
+  return request<ApiUser>('/api/v1/auth/me');
+}
+
+export function createAdminLoanProduct(payload: Record<string, unknown>) {
+  return request<LoanProduct>('/api/v1/admin/loan-products', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function updateAdminLoanProduct(productId: number, payload: Record<string, unknown>) {
+  return request<LoanProduct>(`/api/v1/admin/loan-products/${productId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+}
+
+export function changeAdminLoanProductStatus(productId: number, action: 'publish' | 'activate' | 'deactivate' | 'archive') {
+  return request<LoanProduct>(`/api/v1/admin/loan-products/${productId}/${action}`, { method: 'POST', body: JSON.stringify({}) });
+}
+
+export function fetchAdminLoanProduct(productId: number) {
+  return request<LoanProduct>(`/api/v1/admin/loan-products/${productId}`);
+}
+
+export function fetchAdminLoanProductVersions(productId: number) {
+  return request<LoanProductVersion[]>(`/api/v1/admin/loan-products/${productId}/versions`);
+}
+
+export function fetchAdminLoanProductApplications(productId: number) {
+  return request<CustomerLoanApplication[]>(`/api/v1/admin/loan-products/${productId}/applications`);
+}
+
+export function fetchAdminOfferLetterTemplates() {
+  return request<OfferLetterTemplate[]>('/api/v1/admin/offer-letter-templates');
+}
+
+export function fetchAdminOfferLetterTemplate(templateId: number) {
+  return request<OfferLetterTemplate>(`/api/v1/admin/offer-letter-templates/${templateId}`);
+}
+
+export function createAdminOfferLetterTemplate(payload: { name: string; description: string; assigned_product_id?: number | null; assigned_product_ids?: number[]; default_product_ids?: number[]; content_html: string }) {
+  return request<OfferLetterTemplate>('/api/v1/admin/offer-letter-templates', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function updateAdminOfferLetterTemplate(templateId: number, payload: { name: string; description: string; assigned_product_id?: number | null; assigned_product_ids?: number[]; default_product_ids?: number[]; content_html: string }) {
+  return request<OfferLetterTemplate>(`/api/v1/admin/offer-letter-templates/${templateId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+}
+
+export function duplicateAdminOfferLetterTemplate(templateId: number) {
+  return request<OfferLetterTemplate>(`/api/v1/admin/offer-letter-templates/${templateId}/duplicate`, { method: 'POST', body: JSON.stringify({}) });
+}
+
+export function publishAdminOfferLetterTemplate(templateId: number) {
+  return request<OfferLetterTemplate>(`/api/v1/admin/offer-letter-templates/${templateId}/publish`, { method: 'POST', body: JSON.stringify({}) });
+}
+
+export function archiveAdminOfferLetterTemplate(templateId: number) {
+  return request<OfferLetterTemplate>(`/api/v1/admin/offer-letter-templates/${templateId}/archive`, { method: 'POST', body: JSON.stringify({}) });
+}
+
+export function updateAdminOfferLetterTemplateAssignments(templateId: number, productIds: number[], defaultProductIds: number[]) {
+  return request<OfferLetterTemplate>(`/api/v1/admin/offer-letter-templates/${templateId}/assignments`, { method: 'PATCH', body: JSON.stringify({ product_ids: productIds, default_product_ids: defaultProductIds }) });
+}
+
+export async function previewAdminOfferLetterTemplate(templateId: number, contentHtml?: string) {
+  const csrf = csrfToken();
+  const response = await fetch(`${API_URL}/api/v1/admin/offer-letter-templates/${templateId}/preview`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': decodeURIComponent(csrf) } : {}) },
+    body: JSON.stringify(contentHtml === undefined ? {} : { content_html: contentHtml }),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
+    throw new ApiError(response.status, body?.detail ?? 'The offer-letter preview could not be generated.');
+  }
+  return response.blob();
+}
+
+export function fetchAdminApplication(applicationId: number) {
+  return request<CustomerLoanApplication>(`/api/v1/admin/loan-applications/${applicationId}`);
+}
+
+export function fetchAdminApplicationHistory(applicationId: number) {
+  return request<LoanApplicationStatusHistory[]>(`/api/v1/admin/loan-applications/${applicationId}/history`);
+}
+
+export function fetchAdminApplicationCreditAssessment(applicationId: number) {
+  return request<CreditAssessment | null>(`/api/v1/admin/loan-applications/${applicationId}/credit-assessment`);
+}
+
+export function requestAdminApplicationCorrection(applicationId: number, reason: string) {
+  return request<CustomerLoanApplication>(`/api/v1/admin/loan-applications/${applicationId}/request-correction`, { method: 'POST', body: JSON.stringify({ reason, requested_fields: [] }) });
+}
+
+export function submitAdminApplicationForApproval(applicationId: number, reason: string) {
+  return request<CustomerLoanApplication>(`/api/v1/admin/loan-applications/${applicationId}/submit-for-approval`, { method: 'POST', body: JSON.stringify({ reason }) });
+}
+
+export function fetchAdminApplicationOfferLetterTemplates(applicationId: number) {
+  return request<AdminOfferLetterTemplateOption[]>(`/api/v1/admin/loan-applications/${applicationId}/offer-letter-templates`);
+}
+
+export interface AdminGeneratedOffer extends LoanOffer {
+  customer_name: string;
+  customer_id?: number | null;
+  application_reference?: string | null;
+  product_name: string;
+}
+
+export function fetchAdminGeneratedOffers(search?: string, status?: string) {
+  const params = new URLSearchParams();
+  if (search) params.set('search', search);
+  if (status) params.set('status_filter', status);
+  return request<AdminGeneratedOffer[]>(`/api/v1/admin/offers${params.toString() ? `?${params}` : ''}`);
+}
+
+export function withdrawAdminOffer(offerId: number, reason: string) {
+  return request<LoanOffer>(`/api/v1/admin/offers/${offerId}/withdraw`, { method: 'POST', body: JSON.stringify({ reason }) });
+}
+
+export function reissueAdminOffer(offerId: number, reason: string, offerTemplateId?: number) {
+  return request<LoanOffer>(`/api/v1/admin/offers/${offerId}/reissue`, { method: 'POST', body: JSON.stringify({ reason, ...(offerTemplateId ? { offer_template_id: offerTemplateId } : {}) }) });
+}
+
+export async function fetchAdminOfferDocument(applicationId: number, accepted = false): Promise<Blob> {
+  const response = await fetch(`${API_URL}/api/v1/admin/loan-applications/${applicationId}/offer/${accepted ? 'accepted-document' : 'document'}`, { credentials: 'include' });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
+    throw new ApiError(response.status, body?.detail ?? 'The offer document could not be loaded.');
+  }
+  return response.blob();
+}
+
+export function approveAdminApplication(applicationId: number, reason: string, assessmentReviewed = false, overrideReason?: string) {
+  return request<CustomerLoanApplication>(`/api/v1/admin/loan-applications/${applicationId}/approve`, { method: 'POST', body: JSON.stringify({ reason, assessment_reviewed: assessmentReviewed, ...(overrideReason ? { override_reason: overrideReason } : {}) }) });
+}
+
+export function rejectAdminApplication(applicationId: number, reason: string) {
+  return request<CustomerLoanApplication>(`/api/v1/admin/loan-applications/${applicationId}/reject`, { method: 'POST', body: JSON.stringify({ reason }) });
+}
+
+export function proposeAdminApplicationInterestAdjustment(applicationId: number, proposedRate: string, reason: string) {
+  return request<CustomerLoanApplication>(`/api/v1/admin/loan-applications/${applicationId}/interest-adjustment`, { method: 'POST', body: JSON.stringify({ proposed_rate: proposedRate, reason }) });
+}
+
+
+export function fetchCustomerApplications() {
+  return request<CustomerLoanApplication[]>('/api/v1/customer/loan-applications');
+}
+
+export function fetchCustomerApplication(applicationId: number) {
+  return request<CustomerLoanApplication>(`/api/v1/customer/loan-applications/${applicationId}`);
+}
+
+export function fetchCustomerApplicationDrafts() {
+  return request<LoanApplicationDraft[]>('/api/v1/customer/loan-applications/drafts');
+}
+
+export function createCustomerApplicationDraft(productId: number | null, data: Record<string, unknown>) {
+  return request<LoanApplicationDraft>('/api/v1/customer/loan-applications/drafts', { method: 'POST', body: JSON.stringify({ product_id: productId, data }) });
+}
+
+export function updateCustomerApplicationDraft(draftId: number, productId: number | null, data: Record<string, unknown>) {
+  return request<LoanApplicationDraft>(`/api/v1/customer/loan-applications/drafts/${draftId}`, { method: 'PATCH', body: JSON.stringify({ product_id: productId, data }) });
+}
+
+export function submitCustomerApplicationDraft(draftId: number) {
+  return request<CustomerLoanApplication>(`/api/v1/customer/loan-applications/drafts/${draftId}/submit`, { method: 'POST', body: JSON.stringify({}) });
+}
+
+export function resubmitCustomerApplication(applicationId: number, reason: string) {
+  return request<CustomerLoanApplication>(`/api/v1/customer/loan-applications/${applicationId}/resubmit`, { method: 'POST', body: JSON.stringify({ reason }) });
+}
+
+export function submitCustomerApplication(productId: number, purpose: string, amount: string, termDays: string) {
+  const days = Number(termDays);
+  return request<CustomerLoanApplication>('/api/v1/loan-applications', {
+    method: 'POST',
+    body: JSON.stringify({ product_id: productId, purpose, amount, term_months: Math.max(1, Math.ceil(days / 30)), term_days: days }),
+  });
+}
+
+export function withdrawCustomerApplication(applicationId: number, reason: string) {
+  return request<CustomerLoanApplication>(`/api/v1/customer/loan-applications/${applicationId}/withdraw`, { method: 'POST', body: JSON.stringify({ reason }) });
+}
+
+export function fetchCustomerApplicationHistory(applicationId: number) {
+  return request<LoanApplicationStatusHistory[]>(`/api/v1/customer/loan-applications/${applicationId}/history`);
+}
+
+export function fetchLoanOffer(applicationId: number) {
+  return request<LoanOffer>(`/api/v1/loan-applications/${applicationId}/offer`);
+}
+
+export function fetchCustomerOfferLetters() {
+  return request<LoanOffer[]>('/api/v1/customer/offer-letters');
+}
+
+export interface OfferAcceptancePayload {
+  offer_version: number;
+  document_sha256: string;
+  signature_method: 'typed' | 'drawn';
+  typed_signature?: string;
+  signature_data?: string;
+  declaration_accepted: boolean;
+  acceptance_declaration: string;
+}
+
+export function acceptLoanOffer(applicationId: number, payload: OfferAcceptancePayload = {} as OfferAcceptancePayload) {
+  return request<LoanOffer>(`/api/v1/loan-applications/${applicationId}/accept-offer`, { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function declineLoanOffer(applicationId: number, reason = 'Customer declined the offer') {
+  return request<LoanOffer>(`/api/v1/loan-applications/${applicationId}/decline-offer`, { method: 'POST', body: JSON.stringify({ reason }) });
+}
+
+async function fetchOfferDocument(applicationId: number, kind: 'document' | 'download' | 'accepted-document' | 'accepted-download'): Promise<Blob> {
+  const path = `/api/v1/customer/loan-applications/${applicationId}/offer/${kind}`;
+  const response = await fetch(`${API_URL}${path}`, { credentials: 'include' });
+  if (!response.ok) {
+    if (response.status === 401) window.dispatchEvent(new CustomEvent('atbridge:auth-expired', { detail: { admin: false } }));
+    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
+    throw new ApiError(response.status, body?.detail ?? 'The offer document could not be loaded.');
+  }
+  return response.blob();
+}
+
+export function previewLoanOfferDocument(applicationId: number) {
+  return fetchOfferDocument(applicationId, 'document');
+}
+
+export function downloadLoanOfferDocument(applicationId: number) {
+  return fetchOfferDocument(applicationId, 'download');
+}
+
+export function previewAcceptedLoanOfferDocument(applicationId: number) {
+  return fetchOfferDocument(applicationId, 'accepted-document');
+}
+
+export function downloadAcceptedLoanOfferDocument(applicationId: number) {
+  return fetchOfferDocument(applicationId, 'accepted-download');
+}
+
+export interface LoanOffer {
+  id: number;
+  application_id: number;
+  version: number;
+  offer_template_id?: number | null;
+  offer_template_version?: number | null;
+  principal: string;
+  interest_amount: string;
+  total_repayable: string;
+  installment_amount: string;
+  status: string;
+  issued_at: string;
+  expires_at?: string | null;
+  accepted_at?: string | null;
+  offer_reference?: string | null;
+  document_available?: boolean;
+  document_sha256?: string | null;
+  document_generated_at?: string | null;
+  document_status?: string | null;
+  document_page_count?: number | null;
+  acceptance_reference?: string | null;
+  acceptance_declaration?: string | null;
+  acceptance_signature_method?: string | null;
+  acceptance_user_name?: string | null;
+  accepted_document_available?: boolean;
+}
+
+export function fetchAdminLoans() {
+  return request<ApiLoan[]>('/api/v1/loans');
+}
+
+export function disburseAdminApplication(applicationId: number, idempotencyKey: string) {
+  return request<ApiLoan>(`/api/v1/admin/loan-applications/${applicationId}/disburse`, { method: 'POST', body: JSON.stringify({ idempotency_key: idempotencyKey }) });
+}
+
+export function fetchCustomerLoans() {
+  return request<ApiLoan[]>('/api/v1/loans');
+}
+
+export function fetchCustomerDashboard() {
+  return request<CustomerDashboard>('/api/v1/customers/me/dashboard');
+}
+
+export function submitLoanApplication(productId: number, purpose: string, amount: number, termMonths: number) {
+  return request('/api/v1/loan-applications', { method: 'POST', body: JSON.stringify({ product_id: productId, purpose, amount: amount.toFixed(2), term_months: termMonths }) });
+}
+
+export function recordRepayment(loanId: number, amount: string, idempotencyKey: string) {
+  return request(`/api/v1/loans/${loanId}/repayments`, { method: 'POST', body: JSON.stringify({ amount, idempotency_key: idempotencyKey }) });
+}
+
+export function saveThemeConfiguration(payload: { name: string; light: Record<string, string>; dark: Record<string, string>; published: boolean }) {
+  return request('/api/v1/admin/theme', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function fetchAdminDashboard() {
+  return request<AdminDashboardMetrics>('/api/v1/admin/dashboard');
+}
+
+export function fetchAdminCustomers() {
+  return request<ApiUser[]>('/api/v1/admin/customers');
+}
+
+export function fetchAdminCustomer(customerId: number) {
+  return request<AdminCustomerDetail>(`/api/v1/admin/customers/${customerId}`);
+}
+
+export function updateAdminCustomer(customerId: number, payload: Record<string, unknown>) {
+  return request<ApiUser>(`/api/v1/admin/customers/${customerId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+}
+
+export function suspendAdminCustomer(customerId: number, reason: string) {
+  return request<ApiUser>(`/api/v1/admin/customers/${customerId}/suspend`, { method: 'POST', body: JSON.stringify({ is_active: false, reason }) });
+}
+
+export function activateAdminCustomer(customerId: number, reason: string) {
+  return request<ApiUser>(`/api/v1/admin/customers/${customerId}/activate`, { method: 'POST', body: JSON.stringify({ is_active: true, reason }) });
+}
+
+export function archiveAdminCustomer(customerId: number, reason: string) {
+  return request<ApiUser>(`/api/v1/admin/customers/${customerId}`, { method: 'DELETE', body: JSON.stringify({ is_active: false, reason }) });
+}
+
+export function restoreAdminCustomer(customerId: number, reason: string) {
+  return request<ApiUser>(`/api/v1/admin/customers/${customerId}/restore`, { method: 'POST', body: JSON.stringify({ is_active: true, reason }) });
+}
+
+export function adminCustomerDocumentUrl(documentId: number) {
+  return `${API_URL}/api/v1/customers/me/documents/${documentId}`;
+}
+
+export function submitContactForm(payload: { name: string; phone?: string; message: string }) {
+  return request('/api/v1/contact-submissions', { method: 'POST', body: JSON.stringify(payload) });
+}

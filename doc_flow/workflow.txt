@@ -1,0 +1,144 @@
+1. Sticker = 100pics = 8,000
+
+2. Bag = 100pics  = 90,000
+
+3. Business card = 100 = 30,000
+
+4. Polo if am buying it one is 12,500 with the print
+
+
+
+1. Sticker 
+
+100—2/2 = 100pics = 7,000
+100–3/3 = 100pics = 7,000
+
+
+2. Business cards-200pcs
+
+3. Polo- 2pcs
+
+
+
+**PROPOSED LENDING PLATFORM FEATURES AND WORKFLOW**
+
+Based on our discussions so far, the application could be structured around the following business modules:
+
+**1. Customer Registration and Onboarding**
+- Personal information.
+- Contact and residential address.
+- Employment information.
+- Salary and payroll details.
+- Bank account information.
+- Next of kin and guarantor information, where required.
+- Upload of supporting documents.
+
+**2. Customer Verification (KYC)**
+- BVN and NIN verification.
+- Bank account verification.
+- Identity and facial verification, where required.
+- Employee and salary verification.
+- Customer verification status and approval.
+
+**3. Loan Packages**
+- Admin creates, edits and manages loan products.
+- Configure interest rates, loan amounts and repayment duration.
+- Configure processing fees, penalties and eligibility requirements.
+
+**4. Loan Applications**
+- Customers apply for available loan packages.
+- Select loan amount and repayment duration.
+- Upload required documents.
+- Track application status.
+
+**5. Credit Assessment**
+- Assess the customer's repayment ability.
+- Review salary and existing financial commitments.
+- Conduct credit bureau enquiries.
+- Determine loan eligibility.
+
+**6. Loan Approvals**
+- Review and approve or reject loan applications.
+- Configure approval levels and authorised officers.
+- Maintain approval history and comments.
+
+**7. Offer Letters and Agreements**
+- Automatically generate loan offer letters.
+- Present repayment terms and conditions.
+- Obtain customer acceptance.
+- Store accepted agreements.
+
+**8. Collateral and Guarantor Management**
+- Record and verify collateral, where required.
+- Capture guarantor information.
+- Upload supporting documents.
+- Manage collateral release after loan settlement.
+
+**9. Loan Disbursement**
+- Release approved funds to the customer.
+- Support manual or automated bank transfers.
+- Generate transaction references.
+- Activate the loan and repayment schedule.
+
+**10. Repayment and Collection Management**
+- Support daily, weekly or monthly repayments.
+- Support salary deductions, bank transfers or direct debit, depending on the agreed repayment model.
+- Record full and partial repayments.
+- Automatically update outstanding balances.
+- Generate payment receipts.
+
+**11. Agent Management**
+- Register and assign collection agents.
+- Monitor daily collections.
+- Reconcile agent payments.
+- Track agent performance and outstanding remittances.
+
+**12. Loan Recovery and Settlement**
+- Identify overdue and defaulted loans.
+- Send repayment reminders.
+- Manage recovery activities and repayment restructuring.
+- Close fully repaid loans.
+- Generate loan settlement statements.
+
+**13. Credit Bureau Reporting**
+- Submit loan and repayment information.
+- Report outstanding and defaulted loans.
+- Update settled loan records.
+- Monitor reporting and submission status.
+
+**14. Accounting and Financial Reports**
+- Income and expenditure reports.
+- Loan disbursement and repayment reports.
+- Outstanding loan reports.
+- Profit and loss statements.
+- Balance sheet and cash flow reports.
+- Bank and transaction reconciliation.
+
+**15. Local Government and Payroll Management**
+- Register participating local governments.
+- Manage departments and employee records.
+- Upload employee and payroll records.
+- Manage salary deductions and remittances, where applicable.
+- Monitor employee loan obligations.
+
+**16. Notifications and Communication**
+- Email and SMS notifications.
+- Loan approval and disbursement notifications.
+- Repayment reminders.
+- Overdue payment notifications.
+
+**17. Audit Trail and Security**
+- Record staff and administrator activities.
+- Maintain transaction and approval history.
+- Manage user roles and access permissions.
+- Monitor unauthorised access and suspicious activities.
+
+**18. System Administration and Settings**
+- Staff and department management.
+- Roles and permissions.
+- Company branding.
+- Third-party API configurations.
+- Loan policies and approval settings.
+- General application settings.
+
+Kindly review the above proposed features, identify any missing requirements and indicate which modules are critical for immediate launch and which can be introduced later. This will help us agree on the development scope, priorities, cost and implementation timeline.

@@ -1,0 +1,111 @@
+write copy and paste codex prompt for this 
+
+"\
+\# PHASE 3 — CUSTOMER AND ADMINISTRATION PORTALS\
+\
+\## 3.1. Customer Dashboard\
+\
+Provide customers with access to:\
+\
+\- Profile and account information.\
+\- Onboarding completion status.\
+\- KYC verification status.\
+\- Available loan products.\
+\- Loan applications.\
+\- Application status tracking.\
+\- Offer letters.\
+\- Active loans.\
+\- Outstanding balances.\
+\- Repayment schedules.\
+\- Repayment history.\
+\- Transaction statements.\
+\- Supporting documents.\
+\- Notifications.\
+\- Help and support.\
+\
+\## 3.2. Administration Dashboard\
+\
+Provide administrators with operational statistics, including:\
+\
+\- Total customers.\
+\- Verified and unverified customers.\
+\- Pending loan applications.\
+\- Approved and rejected loans.\
+\- Active loans.\
+\- Total loan disbursements.\
+\- Total repayments.\
+\- Outstanding loan portfolio.\
+\- Overdue and defaulted loans.\
+\- Interest income.\
+\- Pending approvals.\
+\
+\## 3.3. Customer Management\
+\
+\- Customer directory.\
+\- Customer search and filtering.\
+\- Customer registration by authorised staff.\
+\- Customer profile management.\
+\- Document review.\
+\- Customer verification.\
+\- Account activation and suspension.\
+\- Customer loan history.\
+\- Customer transaction history.\
+\
+\## 3.4. Staff Management\
+\
+\- Staff registration.\
+\- Department management.\
+\- Role assignment.\
+\- Permission management.\
+\- Account activation and suspension.\
+\- Staff activity monitoring.\
+\
+\## 3.5. Role-Based Dashboards\
+\
+Provide relevant dashboards and functionalities based on each user's assigned responsibilities and permissions.\
+\
+\*\*Expected Deliverable:\*\* Fully connected customer, administrator and role-based staff portals.\
+\
+\---\
+\
+\# PHASE 4 — LOAN PRODUCTS AND APPLICATION MANAGEMENT\
+\
+\## 4.1. Loan Product Management\
+\
+Allow authorised administrators to create, configure and manage loan products.\
+\
+Configuration should include:\
+\
+\- Product name and description.\
+\- Minimum and maximum loan amount.\
+\- Interest rates.\
+\- Interest calculation methods.\
+\- Processing fees.\
+\- Administrative charges.\
+\- Repayment duration.\
+\- Daily, weekly and monthly repayment frequencies.\
+\- Late repayment penalties.\
+\- Eligibility requirements.\
+\- Collateral requirements.\
+\- Guarantor requirements.\
+\- Approval levels.\
+\- Product activation and deactivation.\
+\
+Changes to loan products must not automatically alter existing contractual loan terms.\
+\
+\## 4.2. Loan Applications\
+\
+\- Customer self-service loan applications.\
+\- Staff-assisted loan applications.\
+\- Loan product selection.\
+\- Loan amount and repayment duration.\
+\- Supporting document uploads.\
+\- Unique application reference numbers.\
+\- Application status tracking.\
+\- Application review.\
+\- Application notifications.\
+\- Application history.\
+\
+\*\*Expected Deliverable:\*\* A complete loan product and application management system.\
+\
+\---\"

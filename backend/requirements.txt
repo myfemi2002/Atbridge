@@ -1,0 +1,12 @@
+fastapi==0.149.0
+uvicorn[standard]==0.54.0
+sqlalchemy==2.1.5
+alembic==1.20.0
+psycopg[binary]==3.3.6
+pydantic-settings==2.16.2
+argon2-cffi==25.1.0
+python-multipart==0.0.32
+cryptography==45.0.7
+pytest==8.4.2
+httpx==0.28.1
+PyMuPDF==1.26.7

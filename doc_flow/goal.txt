@@ -1,0 +1,1798 @@
+
+/goal
+
+# ATBRIDGE LOAN MANAGEMENT SYSTEM — COMPLETE END-TO-END IMPLEMENTATION
+
+## 1. ROLE AND PRIMARY OBJECTIVE
+
+Act as a senior software architect, full-stack developer, Python backend engineer, React frontend engineer, PostgreSQL database administrator, UI/UX specialist, financial systems engineer and application security engineer.
+
+Your primary objective is to implement a complete, functional, secure and responsive lending and loan management application called **Atbridge Loan**.
+
+Implement the application phase by phase, following the existing project documentation.
+
+Do not stop at frontend mockups, static dashboards, placeholder buttons or simulated business functionality.
+
+The final objective is to have a fully connected and operational application consisting of:
+
+- Public-facing website.
+- Customer registration and onboarding.
+- Customer login and authentication.
+- Customer dashboard.
+- Staff and administrator login.
+- Administrator dashboard.
+- Role-based staff dashboards.
+- Loan management system.
+- Financial and accounting modules.
+- PostgreSQL database.
+- Functional backend APIs.
+- Editable branding and theme management.
+
+All applicable frontend functionalities must communicate with the backend and persist their data in the database.
+
+---
+
+## 2. PROJECT DIRECTORY
+
+The project is located at:
+
+`C:\xampp\htdocs\xampp\Atbridge_loan`
+
+The supplied UI/UX design ZIP file is located at:
+
+`C:\xampp\htdocs\xampp\Atbridge_loan\ui_ux\untitled.zip`
+
+Work within the Atbridge Loan project directory.
+
+Do not modify unrelated applications or projects.
+
+---
+
+## 3. MANDATORY PROJECT DOCUMENTATION
+
+Before implementation, locate, read and understand the following documentation files:
+
+- AGENTS.md
+- Task.md
+- rules.md
+- memory.md
+- design.md
+- PRD.md
+- Roadmap.md
+- Architecture.md
+- changelog.md
+
+Also review `lending_platform_requirements.md` if available.
+
+Use these documents as the primary implementation references.
+
+Responsibilities:
+
+- PRD.md — functional requirements.
+- Architecture.md — technical architecture.
+- design.md — UI/UX implementation.
+- Roadmap.md — development phases.
+- Task.md — implementation tasks and acceptance criteria.
+- rules.md — development and security standards.
+- AGENTS.md — agent instructions.
+- memory.md — confirmed project decisions and outstanding requirements.
+- changelog.md — implementation history.
+
+Reconcile any conflicting instructions before implementation.
+
+The latest explicit requirements in this goal take precedence over older documentation. Update affected documentation accordingly.
+
+Do not silently remove any approved requirement.
+
+---
+
+## 4. UI/UX ZIP FILE IMPLEMENTATION
+
+Inspect the supplied file:
+
+`C:\xampp\htdocs\xampp\Atbridge_loan\ui_ux\untitled.zip`
+
+Perform the following:
+
+1. Verify that the ZIP file exists and is readable.
+2. Inspect its contents before extraction.
+3. Extract it safely into an appropriate project working directory.
+4. Identify the generated frontend framework, components, pages, assets and dependencies.
+5. Identify reusable layouts, typography, colours, icons, images and design components.
+6. Use the supplied design as the primary frontend visual reference.
+7. Convert static pages into reusable React and TypeScript components where necessary.
+8. Preserve the original ZIP file without modifying it.
+9. Connect all applicable forms, tables, buttons and dashboard components to the backend.
+10. Implement missing screens using the same design language.
+
+Do not discard the supplied UI/UX design and create an entirely unrelated design.
+
+Do not overwrite existing functional project files without first understanding their purpose.
+
+If the ZIP contains incomplete pages or static HTML, complete the missing functionality while preserving the original visual direction.
+
+Ensure the frontend is responsive on desktop, laptop, tablet and mobile devices.
+
+---
+
+## 5. TECHNOLOGY STACK
+
+### Frontend
+
+- React.
+- TypeScript.
+- Vite.
+- React Router.
+- Existing styling framework where suitable.
+- Reusable UI components.
+- Typed API client.
+- Appropriate client-side state management.
+- Accessible charts and data tables.
+
+### Backend
+
+- Python.
+- FastAPI.
+- SQLAlchemy.
+- Alembic.
+- Pydantic.
+- PostgreSQL.
+- Argon2id password hashing.
+- Secure server-side authentication.
+- Role-based access control.
+
+### Database
+
+Use PostgreSQL as the primary application database.
+
+SQLite may be used for isolated lightweight tests where appropriate, but must not replace PostgreSQL verification.
+
+### Architecture
+
+Use a modular monolith initially.
+
+Do not introduce unnecessary microservices, Redis, Kubernetes or additional infrastructure unless justified by an actual requirement.
+
+Prioritise maintainability, security, performance and reasonable hosting costs.
+
+---
+
+## 6. PROPOSED PROJECT STRUCTURE
+
+Organise the project appropriately around the following structure, adapting it to existing working code where necessary.
+
+```
+Atbridge_loan/
+│
+├── frontend/
+│   ├── src/
+│   │   ├── assets/
+│   │   ├── components/
+│   │   ├── layouts/
+│   │   ├── pages/
+│   │   ├── features/
+│   │   ├── hooks/
+│   │   ├── services/
+│   │   ├── stores/
+│   │   ├── types/
+│   │   ├── routes/
+│   │   └── themes/
+│   └── package.json
+│
+├── backend/
+│   ├── app/
+│   │   ├── api/
+│   │   ├── core/
+│   │   ├── models/
+│   │   ├── schemas/
+│   │   ├── services/
+│   │   ├── repositories/
+│   │   ├── integrations/
+│   │   ├── security/
+│   │   └── main.py
+│   ├── migrations/
+│   ├── scripts/
+│   └── tests/
+│
+├── ui_ux/
+│   └── untitled.zip
+│
+├── docs/
+├── scripts/
+├── AGENTS.md
+├── Task.md
+├── rules.md
+├── memory.md
+├── design.md
+├── PRD.md
+├── Roadmap.md
+├── Architecture.md
+├── changelog.md
+├── .env.example
+├── .gitignore
+└── README.md
+```
+
+---
+
+# PHASE 0 — PROJECT DISCOVERY AND REQUIREMENTS ASSESSMENT
+
+Before writing application code:
+
+- Inspect the current project directory.
+- Review all documentation.
+- Inspect the supplied UI/UX ZIP.
+- Identify existing frontend and backend implementations.
+- Identify existing dependencies.
+- Inspect installed Python and Node.js versions.
+- Detect available PostgreSQL installations.
+- Identify available development ports.
+- Determine existing database configuration.
+- Identify missing requirements and technical dependencies.
+- Check existing Git repository status.
+
+Do not reset or delete existing Git history.
+
+Do not overwrite another project's database or PostgreSQL configuration.
+
+Update Task.md with the implementation checklist and current project status.
+
+### Acceptance criteria
+
+- Project structure understood.
+- UI/UX files inspected.
+- Existing implementations identified.
+- Development dependencies identified.
+- Implementation roadmap reconciled.
+- Outstanding business decisions documented.
+
+Proceed to the next phase after resolving technical prerequisites.
+
+---
+
+# PHASE 1 — APPLICATION FOUNDATION
+
+## Frontend
+
+- Initialise or configure React, TypeScript and Vite.
+- Import and integrate the supplied UI/UX design.
+- Configure application routing.
+- Implement reusable components.
+- Implement public, customer and admin layouts.
+- Configure global styles.
+- Configure typed API client.
+- Implement error handling.
+- Configure loading, empty and success states.
+
+## Backend
+
+- Initialise FastAPI.
+- Configure environment variables.
+- Implement structured logging.
+- Implement global exception handling.
+- Configure CORS securely.
+- Implement database connection management.
+- Configure SQLAlchemy.
+- Configure Alembic.
+- Implement health and readiness endpoints.
+- Implement API versioning.
+
+Suggested endpoints:
+
+- GET /api/v1/health
+- GET /api/v1/ready
+- GET /api/v1/system/status
+
+## PostgreSQL
+
+Create a dedicated development database for Atbridge Loan.
+
+Suggested database name:
+
+`atbridge_loan_dev`
+
+Detect the correct PostgreSQL host and port before creating the database.
+
+Do not modify existing databases belonging to other applications.
+
+Do not assume PostgreSQL credentials.
+
+Use environment variables for database credentials.
+
+If credentials are unavailable, report the blocker and continue with independent development tasks that do not require database access.
+
+## Database foundation
+
+Implement foundational entities for:
+
+- Organisations.
+- Users.
+- Customer profiles.
+- Staff profiles.
+- Departments.
+- Roles.
+- Permissions.
+- Sessions.
+- Application settings.
+- Theme settings.
+- Audit events.
+
+### Acceptance criteria
+
+- Frontend starts successfully.
+- Backend starts successfully.
+- PostgreSQL connectivity verified where credentials are available.
+- Database migrations execute successfully.
+- Frontend communicates with backend health endpoints.
+- No unresolved build or startup errors.
+
+---
+
+# PHASE 2 — AUTHENTICATION, SECURITY AND DEFAULT ADMIN
+
+Implement complete password-based authentication.
+
+## Important requirement: NO OTP
+
+Do not implement:
+
+- Email OTP.
+- SMS OTP.
+- Registration OTP.
+- Login OTP.
+- Post-registration OTP.
+- OTP verification screens.
+
+Do not include hidden OTP dependencies.
+
+KYC verification must remain independent from authentication.
+
+## Authentication functionalities
+
+- Customer registration.
+- Customer login.
+- Staff login.
+- Administrator login.
+- Logout.
+- Session restoration.
+- Session expiry.
+- Forgot password.
+- Secure password reset using an expiring link.
+- Change password.
+- Account activation and suspension.
+- Login attempt rate limiting.
+- Secure password hashing.
+- Backend-enforced role permissions.
+- CSRF protection for cookie-authenticated state-changing requests.
+- Secure HttpOnly session cookies.
+- Session revocation.
+
+Do not store authentication tokens in localStorage.
+
+Do not expose passwords or sensitive session information.
+
+## Roles
+
+Implement initial roles:
+
+- Super Admin.
+- Administrator.
+- Loan Officer.
+- Credit Officer.
+- Compliance Officer.
+- Approving Officer.
+- Accountant.
+- Collection Agent.
+- Recovery Officer.
+- Management.
+- Customer.
+
+Role permissions must be enforced by the backend, not merely hidden from the frontend sidebar.
+
+## Default administrator seeding
+
+Create an idempotent database seed command that creates the initial Super Admin.
+
+Use:
+
+- Full name: Atbridge Super Admin.
+- Email: admin@atbridge.local
+- Role: Super Admin.
+- Status: Active.
+
+Read the initial password from an environment variable such as:
+
+`ATBRIDGE_ADMIN_PASSWORD`
+
+If a development password must be generated, generate a strong password and communicate how the developer can retrieve it securely.
+
+Do not hardcode the password in application source code or commit it to Git.
+
+The default administrator must be able to log in immediately after seeding.
+
+Require an initial password change before production use.
+
+Do not reset an existing administrator's password when the seed command is run again.
+
+## Authentication routes
+
+Suggested frontend routes:
+
+- /login
+- /register
+- /forgot-password
+- /reset-password
+- /customer/login
+- /customer/overview
+- /admin/login
+- /admin/dashboard
+
+Prevent customer accounts from accessing staff or admin endpoints.
+
+Prevent unauthorised staff from accessing restricted functionalities.
+
+### Acceptance criteria
+
+- Default Super Admin created successfully in PostgreSQL.
+- Admin login works.
+- Customer registration works.
+- Customer login works.
+- Logout works.
+- Session restoration works.
+- Invalid credentials are rejected.
+- Unauthorised access is rejected.
+- Customer-to-admin access is blocked.
+- No OTP functionality exists.
+
+---
+
+# PHASE 3 — PUBLIC WEBSITE IMPLEMENTATION
+
+Implement the public-facing website using the supplied UI/UX design.
+
+## Public pages
+
+- Home.
+- About Us.
+- Loan Products.
+- Loan Product Details.
+- How It Works.
+- Loan Calculator.
+- FAQs.
+- Contact Us.
+- Privacy Policy.
+- Terms and Conditions.
+- Customer Login.
+- Get Started.
+
+## Homepage
+
+Implement:
+
+- Professional navigation bar.
+- Responsive mobile navigation.
+- Attractive hero section.
+- Loan product cards.
+- Interactive loan calculator.
+- Application process.
+- Eligibility requirements.
+- Benefits.
+- Frequently asked questions.
+- Call-to-action sections.
+- Professional footer.
+
+Use Atbridge Loan branding.
+
+Remove unrelated application names, logos and placeholder branding where found.
+
+## Dynamic website functionality
+
+Connect website content to the backend where applicable.
+
+Implement:
+
+- Published loan products.
+- Configurable product information.
+- Loan calculator based on configured product terms.
+- Contact form submission.
+- Website branding settings.
+- Configurable contact information.
+- Public website content management where approved.
+
+Do not hardcode operational loan products exclusively in frontend components.
+
+Only active and published loan packages should be displayed publicly.
+
+Loan calculations must clearly show interest, fees, repayment amount and calculation assumptions.
+
+### Acceptance criteria
+
+- All public navigation links work.
+- Public loan products load from backend.
+- Loan calculator works.
+- Contact form submissions persist.
+- Registration and login links work.
+- Website is responsive.
+- No broken images or links.
+
+---
+
+# PHASE 4 — CUSTOMER REGISTRATION AND ONBOARDING
+
+Implement a complete multi-step customer registration and onboarding workflow.
+
+## Step 1 — Account creation
+
+- First name.
+- Last name.
+- Email.
+- Phone number.
+- Password.
+- Confirm password.
+- Terms and privacy acceptance.
+
+## Step 2 — Personal information
+
+- Other names.
+- Date of birth.
+- Gender where required.
+- Marital status where required.
+- Residential address.
+- State.
+- Local government area.
+- Profile photograph.
+
+## Step 3 — Employment information
+
+- Employment category.
+- Local government of employment.
+- Department.
+- Staff ID.
+- Payroll number.
+- Job designation.
+- Salary grade level.
+- Employment date.
+- Employment status.
+
+Employment fields must be conditional based on the customer's employment category.
+
+## Step 4 — Financial information
+
+- Gross monthly salary.
+- Net monthly salary.
+- Existing loan deductions.
+- Financial commitments.
+- Bank name.
+- Account number.
+- Account holder name.
+
+## Step 5 — Identity and supporting documents
+
+- BVN.
+- NIN.
+- Staff ID card.
+- Employment letter.
+- Payslips.
+- Government-issued identification.
+- Passport photograph.
+- Proof of address where required.
+
+Collect sensitive information only where applicable to the approved onboarding requirements.
+
+## Step 6 — Next of kin and guarantor
+
+- Next of kin information.
+- Guarantor information where applicable.
+
+## Step 7 — Review and submission
+
+- Display customer information.
+- Allow editing of individual sections.
+- Obtain required declarations.
+- Submit onboarding information.
+
+## Additional requirements
+
+- Save and continue later.
+- Persist onboarding progress in PostgreSQL.
+- Resume incomplete registration after login.
+- Profile completion indicator.
+- Secure document uploads.
+- Document preview.
+- Validation.
+- Registration success page.
+- Staff-assisted registration.
+- Duplicate customer detection.
+
+Do not automatically mark customers as KYC verified.
+
+### Acceptance criteria
+
+A customer can register, complete onboarding, log out, log back in and resume from the correct stage.
+
+All information must persist in PostgreSQL and be accessible to authorised administrators.
+
+---
+
+# PHASE 5 — CUSTOMER DASHBOARD
+
+Implement the complete customer portal.
+
+## Customer navigation
+
+- Overview.
+- My Profile.
+- KYC Verification.
+- Loan Products.
+- Apply for Loan.
+- My Applications.
+- My Loans.
+- Offer Letters.
+- Repayment Schedule.
+- Make Repayment.
+- Transactions.
+- Documents.
+- Notifications.
+- Help and Support.
+- Settings.
+- Logout.
+
+## Dashboard widgets
+
+- Welcome message.
+- Profile completion.
+- KYC status.
+- Active loans.
+- Outstanding balance.
+- Total amount repaid.
+- Next repayment date.
+- Next repayment amount.
+- Recent transactions.
+- Loan application status.
+- Available loan packages.
+- Notifications.
+
+## Functional requirements
+
+Customers must be able to:
+
+- Update permitted profile information.
+- Complete onboarding.
+- View available loan packages.
+- Submit loan applications.
+- Track application status.
+- Upload supporting documents.
+- Review and accept loan offers.
+- View active loans.
+- View repayment schedules.
+- Upload repayment evidence.
+- View transaction history.
+- Download loan statements.
+- View notifications.
+
+All financial figures must come from the backend.
+
+Do not use static or hardcoded dashboard balances.
+
+Customers must only access records belonging to their own account.
+
+### Acceptance criteria
+
+Customer dashboard is connected to real backend APIs and PostgreSQL data.
+
+---
+
+# PHASE 6 — ADMINISTRATION AND CUSTOMER MANAGEMENT
+
+Implement the full administration workspace using the supplied UI/UX design.
+
+## Admin dashboard
+
+Display real database-driven statistics for:
+
+- Total customers.
+- Verified customers.
+- Pending verification.
+- Loan applications.
+- Pending approvals.
+- Approved loans.
+- Active loans.
+- Total disbursements.
+- Total repayments.
+- Outstanding principal.
+- Overdue loans.
+- Interest income.
+- Pending interest adjustments.
+
+## Customer management
+
+Implement:
+
+- Customer directory.
+- Customer search.
+- Customer filtering.
+- Pagination.
+- Add customer.
+- Customer profile.
+- Customer document review.
+- Customer activation and suspension.
+- KYC review.
+- Employment review.
+- Customer loan history.
+- Customer transaction history.
+
+## Staff management
+
+Implement:
+
+- Create staff accounts.
+- Assign roles.
+- Assign permissions.
+- Departments.
+- Account status.
+- Password reset administration.
+- Staff activity history.
+
+## Role-based dashboards
+
+Implement appropriate dashboards for:
+
+- Super Admin.
+- Administrator.
+- Loan Officer.
+- Credit and Compliance Officer.
+- Approving Officer.
+- Accountant.
+- Collection Agent.
+- Recovery Officer.
+- Management.
+
+Avoid duplicating entire dashboard implementations unnecessarily.
+
+Use shared components and permission-aware widgets.
+
+### Acceptance criteria
+
+The seeded Super Admin can log in, manage customers, create staff and assign permissions.
+
+Admin dashboard statistics reflect actual stored records.
+
+---
+
+# PHASE 7 — CORE LENDING MANAGEMENT
+
+Implement the complete lending lifecycle.
+
+## Module 1 — Loan Packages
+
+Allow authorised administrators to:
+
+- Create loan packages.
+- Edit packages.
+- Activate or deactivate packages.
+- Configure loan amounts.
+- Configure interest rates.
+- Configure interest calculation methods.
+- Configure loan duration.
+- Configure processing fees.
+- Configure penalties.
+- Configure repayment frequencies.
+- Configure eligibility requirements.
+- Configure guarantor and collateral requirements.
+- Configure approval levels.
+
+Support daily, weekly and monthly repayment frequencies.
+
+Support approved flat-rate and reducing-balance calculation methods.
+
+Existing loans must retain their agreed product terms when loan package settings change.
+
+## Module 2 — Loan Applications
+
+- Customer self-service applications.
+- Staff-assisted applications.
+- Loan amount selection.
+- Repayment duration.
+- Supporting documents.
+- Application status.
+- Application reference number.
+- Application history.
+
+## Module 3 — Credit Assessment
+
+- Salary assessment.
+- Existing financial commitments.
+- Affordability calculation.
+- Employment review.
+- Credit history.
+- Recommended loan amount.
+- Staff assessment comments.
+- Credit bureau integration interface.
+
+Do not fabricate credit bureau results.
+
+## Module 4 — Loan Approvals
+
+- Approval hierarchy.
+- Approval limits.
+- Maker-checker controls.
+- Approval recommendations.
+- Approve.
+- Reject.
+- Return for correction.
+- Approval comments.
+- Approval history.
+
+Prevent an officer from approving their own request where maker-checker is required.
+
+## Module 5 — Offer Letters
+
+- Generate loan offer letters.
+- Display contractual terms.
+- Display interest and fees.
+- Display repayment schedule.
+- Customer acceptance.
+- Customer rejection.
+- Agreement version history.
+- PDF generation.
+
+## Module 6 — Collateral Management
+
+- Collateral records.
+- Guarantor records.
+- Supporting documents.
+- Collateral verification.
+- Collateral valuation.
+- Collateral release.
+
+### Acceptance criteria
+
+Create a loan package and complete the workflow from customer application through assessment, approval and offer acceptance.
+
+All stages must persist correctly in PostgreSQL.
+
+---
+
+# PHASE 8 — INDIVIDUAL LOAN INTEREST ADJUSTMENT
+
+Implement a dedicated individual interest adjustment module.
+
+This is a mandatory requirement.
+
+Allow authorised staff to adjust the interest rate of an individual customer's loan without changing the default loan package or affecting other customers.
+
+## Features
+
+- Search customer.
+- Select loan or loan application.
+- Display current loan information.
+- Display original interest rate.
+- Display current contractual interest rate.
+- Display outstanding balance.
+- Display amount already repaid.
+- Enter proposed interest rate.
+- Select adjustment type.
+- Enter effective date.
+- Enter reason for adjustment.
+- Upload supporting documents.
+- Preview financial impact.
+- Preview revised repayment schedule.
+- Submit for approval.
+- Approve or reject adjustment.
+- View adjustment history.
+
+## Adjustment types
+
+- Interest increase where contractually permitted.
+- Interest reduction.
+- Special customer interest rate.
+- Interest discount.
+- Partial interest waiver.
+- Full interest waiver.
+- Approved loan restructuring.
+
+## Business rules
+
+- Require maker-checker approval.
+- Do not overwrite the original loan terms.
+- Do not delete previous repayment records.
+- Preserve previous repayment schedule versions.
+- Do not modify other customer loans.
+- Do not modify the default loan package.
+- Use the approved contractual calculation method.
+- Use decimal arithmetic.
+- Obtain customer acceptance of revised terms where required.
+- Record all financial changes in the appropriate ledger and audit records.
+- Prevent unauthorised retroactive changes.
+- Prevent direct modification of fully settled loans.
+
+For active loans, calculate the adjustment against the correct remaining obligations and effective date rather than blindly recalculating the original principal.
+
+### Acceptance criteria
+
+Demonstrate an approved interest adjustment for one customer without affecting another customer using the same loan package.
+
+Verify calculations, approval controls, audit history and revised repayment schedules.
+
+---
+
+# PHASE 9 — LOAN DISBURSEMENT, REPAYMENTS AND COLLECTIONS
+
+## Loan disbursement
+
+Implement:
+
+- Approved loan listing.
+- Accepted offer verification.
+- Verification checks.
+- Disbursement approval.
+- Manual bank transfer recording.
+- Transaction references.
+- Payment evidence.
+- Disbursement history.
+- Loan activation.
+- Repayment schedule creation.
+- Reversal workflow.
+
+Prevent duplicate disbursement.
+
+Do not activate a loan as disbursed until the required funds release confirmation has been recorded.
+
+## Repayment management
+
+Implement:
+
+- Manual repayment recording.
+- Customer repayment evidence upload.
+- Payment verification.
+- Full repayments.
+- Partial repayments.
+- Early repayments.
+- Overdue repayments.
+- Repayment allocation.
+- Transaction references.
+- Receipt generation.
+- Repayment history.
+- Outstanding balance calculation.
+
+## Agent management
+
+- Agent registration.
+- Customer assignment.
+- Daily collections.
+- Collection history.
+- Agent remittances.
+- Remittance reconciliation.
+- Agent performance.
+
+Collection agents must only access authorised customers.
+
+## Financial rules
+
+- Prevent duplicate financial transactions.
+- Use idempotency controls.
+- Use database transactions.
+- Maintain double-entry accounting.
+- Record reversals instead of deleting financial records.
+- Keep balances consistent with ledger entries.
+- Reconcile financial transactions.
+
+### Acceptance criteria
+
+Complete a real local development transaction from approved loan disbursement to partial repayment, full repayment and settlement.
+
+Verify the customer portal, administrator portal and database all display consistent financial information.
+
+---
+
+# PHASE 10 — LOCAL GOVERNMENT AND PAYROLL MANAGEMENT
+
+Implement:
+
+- Local government registration.
+- Department management.
+- Employee records.
+- Staff identification numbers.
+- Payroll numbers.
+- Salary details.
+- Employee verification.
+- Salary verification.
+- Excel and CSV employee upload.
+- Bulk payroll upload.
+- Import preview.
+- Duplicate detection.
+- Validation and error reporting.
+- Payroll deduction records.
+- Expected remittances.
+- Actual remittances.
+- Payroll reconciliation.
+
+Support multiple local governments.
+
+Do not hardcode the application to one local government.
+
+Do not assume direct access to government payroll systems.
+
+Support authorised manual verification and document-based workflows until appropriate external arrangements are available.
+
+Automatic salary deductions must only become operational when the required authorisations and payroll integrations have been configured.
+
+---
+
+# PHASE 11 — KYC, CREDIT BUREAU AND EXTERNAL INTEGRATIONS
+
+The existing application is not connected to any external APIs.
+
+Implement a provider-independent integration architecture.
+
+## Integration categories
+
+- BVN verification.
+- NIN verification.
+- Identity verification.
+- Facial verification.
+- Bank account verification.
+- Employment verification.
+- Salary verification.
+- Credit bureau enquiries.
+- Credit bureau reporting.
+- Payment gateway.
+- Bank transfer.
+- Direct debit.
+- Payroll integration.
+- Email.
+- SMS.
+- WhatsApp messaging.
+
+## Integration management
+
+Provide an administration interface with:
+
+- Provider name.
+- Configuration status.
+- Test or production environment.
+- Credential configuration.
+- Masked credentials.
+- Connection testing.
+- Integration history.
+- Failed request tracking.
+- Retry controls.
+
+## Important rules
+
+- Default all unconfigured integrations to Not Configured.
+- Do not fabricate external API responses.
+- Do not mark unverified customers as verified.
+- Do not simulate real payments in production.
+- Never expose API credentials to the frontend.
+- Never commit API secrets to Git.
+- Use development-only mocks for automated tests where necessary.
+- Clearly distinguish sandbox integrations from live integrations.
+- Continue with independently implementable modules when API credentials are unavailable.
+
+Implement approved manual verification and financial workflows as appropriate.
+
+Record missing API providers, credentials and commercial arrangements as external release dependencies.
+
+Do not declare the application ready for commercial lending until all applicable launch-critical integrations and compliance requirements have been satisfied.
+
+---
+
+# PHASE 12 — LOAN RECOVERY AND SETTLEMENT
+
+Implement:
+
+- Overdue loan detection.
+- Missed repayments.
+- Days overdue.
+- Ageing analysis.
+- Recovery officer assignment.
+- Recovery activities.
+- Recovery notes.
+- Follow-up dates.
+- Repayment arrangements.
+- Loan restructuring.
+- Approved interest waivers.
+- Loan settlement.
+- Settlement statements.
+- Collateral release where applicable.
+
+Loan settlement must be calculated from authoritative financial records.
+
+Do not allow outstanding balances to be cleared through arbitrary frontend updates.
+
+---
+
+# PHASE 13 — ACCOUNTING AND FINANCIAL REPORTS
+
+Implement a proper double-entry accounting foundation.
+
+## Accounting modules
+
+- Chart of accounts.
+- General ledger.
+- Journal entries.
+- Financial transaction records.
+- Income.
+- Expenses.
+- Bank accounts.
+- Bank reconciliation.
+- Customer loan accounts.
+- Interest receivable.
+- Principal receivable.
+- Interest income.
+- Trial balance.
+- Profit and loss.
+- Balance sheet.
+- Cash flow.
+
+## Operational reports
+
+- Customer reports.
+- KYC reports.
+- Loan application reports.
+- Loan approval reports.
+- Disbursement reports.
+- Repayment reports.
+- Outstanding loan reports.
+- Overdue loan reports.
+- Agent collection reports.
+- Payroll deduction reports.
+- Interest adjustment reports.
+- Credit bureau reporting history.
+- Audit reports.
+
+## Reporting features
+
+- Date-range filters.
+- Customer filters.
+- Loan product filters.
+- Local government filters.
+- Branch filters where applicable.
+- PDF export.
+- Excel export.
+- CSV export.
+- Print-friendly views.
+
+Financial reports must reconcile against the accounting ledger.
+
+Do not generate independent dashboard figures that disagree with financial records.
+
+---
+
+# PHASE 14 — AUDIT TRAIL, NOTIFICATIONS AND SECURITY
+
+## Audit trail
+
+Record:
+
+- Authentication events.
+- Customer registration.
+- Customer profile changes.
+- Verification activities.
+- Loan applications.
+- Loan approvals.
+- Interest adjustments.
+- Disbursements.
+- Repayments.
+- Reversals.
+- Staff management.
+- Permission changes.
+- Theme changes.
+- Integration configuration changes.
+- Report exports.
+
+Capture:
+
+- Actor.
+- Action.
+- Affected record.
+- Previous value where appropriate.
+- New value where appropriate.
+- Date and time.
+- Reason.
+- Outcome.
+- Approval reference.
+
+Protect audit records from unauthorised alteration and deletion.
+
+Do not record passwords, PINs, session tokens or full sensitive identity information.
+
+## Notifications
+
+Implement:
+
+- In-app notifications.
+- Loan application updates.
+- Loan approval notifications.
+- Loan disbursement notifications.
+- Repayment reminders.
+- Overdue repayment notifications.
+- Verification updates.
+- Pending approval notifications.
+- Interest adjustment notifications.
+- System announcements.
+
+Email, SMS and WhatsApp delivery must remain dependent on configured external services.
+
+In-app notifications should operate independently.
+
+---
+
+# PHASE 15 — EDITABLE BRANDING AND THEME MANAGEMENT
+
+Implement the improved UI/UX theme system.
+
+## Branding
+
+Allow authorised administrators to configure:
+
+- Organisation name.
+- Application name.
+- Logo.
+- Favicon.
+- Contact details.
+- Website branding.
+- Footer information.
+
+## Light mode
+
+Light mode must remain the default for new users.
+
+Use the supplied UI/UX design as the primary light mode reference.
+
+## Dark mode
+
+Replace unsuitable dark mode colours with the following professional palette:
+
+- Main background: #0B1120
+- Sidebar: #0F172A
+- Header: #0F172A
+- Card background: #162235
+- Elevated surface: #1E293B
+- Primary emerald: #10B981
+- Button hover: #059669
+- Primary button text: #071B16
+- Primary text: #F1F5F9
+- Secondary text: #94A3B8
+- Borders: #293548
+- Input borders: #334155
+- Success: #34D399
+- Warning: #FBBF24
+- Error: #F87171
+- Information: #60A5FA
+
+## Appearance and Theme settings
+
+Create:
+
+Administration → Settings → Appearance & Theme
+
+Implement:
+
+- Light mode colour editing.
+- Dark mode colour editing.
+- Visual colour pickers.
+- HEX colour inputs.
+- Live preview.
+- Typography settings.
+- Theme presets.
+- Save as draft.
+- Save and publish.
+- Reset to default.
+- Import theme.
+- Export theme.
+- Desktop and mobile preview.
+
+Include theme presets:
+
+- Emerald Navy.
+- Midnight Blue.
+- Ocean Teal.
+- Royal Indigo.
+- Slate Professional.
+- Burgundy Luxury.
+- Custom Theme.
+
+Use centralised semantic CSS variables.
+
+Do not hardcode colours across individual components.
+
+Persist organisation-wide theme configurations in PostgreSQL.
+
+Individual users may choose Light, Dark or System mode.
+
+Protect organisation-wide theme editing with backend permissions.
+
+Validate colour contrast before publication.
+
+Apply theme changes consistently across the website, onboarding, login, customer dashboard, admin dashboard, forms, tables, charts and modals.
+
+---
+
+# PHASE 16 — COMPLETE END-TO-END TESTING
+
+Perform actual end-to-end testing.
+
+Do not mark features as complete simply because a page renders.
+
+## Mandatory customer workflow
+
+1. Open the public website.
+2. View available loan packages.
+3. Register a customer.
+4. Complete onboarding.
+5. Log in without OTP.
+6. Access customer dashboard.
+7. Submit a loan application.
+8. Track application status.
+9. Accept an approved loan offer.
+10. View disbursed loan.
+11. View repayment schedule.
+12. Submit repayment evidence.
+13. View recorded repayment.
+14. Download loan statement.
+15. Log out.
+
+## Mandatory admin workflow
+
+1. Log in using the seeded Super Admin.
+2. View dashboard.
+3. Create staff account.
+4. Assign permissions.
+5. Create loan package.
+6. Review customer registration.
+7. Complete authorised manual verification where permitted.
+8. Review loan application.
+9. Conduct credit assessment.
+10. Approve loan using authorised approval controls.
+11. Generate offer letter.
+12. Confirm offer acceptance.
+13. Record approved disbursement.
+14. Record repayment.
+15. Propose individual interest adjustment.
+16. Approve the adjustment using a separate authorised account.
+17. Verify revised repayment schedule.
+18. View financial reports.
+19. Verify audit trail.
+20. Complete loan settlement.
+
+Use separate appropriately authorised seed accounts or test accounts where maker-checker approval is required.
+
+## Mandatory automated tests
+
+- Authentication.
+- Session expiry.
+- Password reset.
+- CSRF protection.
+- Role-based access control.
+- Customer ownership isolation.
+- Staff permission enforcement.
+- Loan calculations.
+- Interest adjustments.
+- Repayment allocation.
+- Duplicate transaction prevention.
+- Maker-checker approval.
+- Double-entry accounting.
+- Financial reconciliation.
+- Document upload security.
+- Audit trail protection.
+- External integration configuration.
+- Theme persistence.
+
+Run:
+
+- Backend unit tests.
+- Backend integration tests.
+- PostgreSQL-specific tests.
+- Frontend type checking.
+- Frontend linting.
+- Frontend production build.
+- Critical browser smoke tests.
+
+Avoid spending excessive time writing repetitive UI tests.
+
+Prioritise backend security, financial accuracy and critical end-to-end workflows.
+
+I will also perform manual browser acceptance testing.
+
+---
+
+# PHASE 17 — RUN THE COMPLETE APPLICATION
+
+This is mandatory.
+
+After implementation, run the frontend and backend together.
+
+Do not stop after writing code.
+
+## Backend
+
+- Create or activate the Python virtual environment.
+- Install required dependencies.
+- Configure environment variables.
+- Connect to PostgreSQL.
+- Execute Alembic migrations.
+- Seed the default administrator.
+- Seed the required roles and permissions.
+- Start the FastAPI server.
+- Verify health and readiness endpoints.
+
+Suggested backend URL:
+
+`http://localhost:8000`
+
+Suggested API documentation:
+
+`http://localhost:8000/docs`
+
+## Frontend
+
+- Install dependencies.
+- Configure the backend API URL.
+- Start the Vite development server.
+- Verify frontend-to-backend connectivity.
+- Verify all main frontend routes.
+
+Suggested frontend URL:
+
+`http://localhost:3000`
+
+Check port availability before starting either application.
+
+If the suggested ports are already in use, select available ports and report the actual running URLs.
+
+Do not terminate unrelated services.
+
+## Required development URLs
+
+Provide working URLs for:
+
+- Public website.
+- Customer registration.
+- Customer login.
+- Customer dashboard.
+- Administrator login.
+- Administrator dashboard.
+- Backend health endpoint.
+- API documentation.
+
+Do not report a URL as working unless it has been verified.
+
+## Development startup automation
+
+Create appropriate Windows PowerShell scripts or equivalent commands for:
+
+- Starting PostgreSQL-dependent development services.
+- Running database migrations.
+- Seeding development data.
+- Starting the backend.
+- Starting the frontend.
+- Checking application health.
+- Stopping only Atbridge development processes.
+
+Suggested scripts:
+
+- scripts/setup-dev.ps1
+- scripts/seed-dev.ps1
+- scripts/start-backend.ps1
+- scripts/start-frontend.ps1
+- scripts/start-all.ps1
+- scripts/health-check.ps1
+- scripts/stop-all.ps1
+
+Update README.md with exact setup and startup instructions.
+
+---
+
+# 7. MANDATORY FINANCIAL INTEGRITY RULES
+
+Throughout implementation:
+
+- Use decimal arithmetic for financial calculations.
+- Never use floating-point arithmetic as the authoritative financial calculation method.
+- Preserve original contractual loan terms.
+- Version repayment schedules.
+- Maintain double-entry ledger records.
+- Prevent duplicate disbursements.
+- Prevent duplicate repayments.
+- Require approval for sensitive financial adjustments.
+- Never delete posted financial transactions.
+- Use authorised reversals and correction entries.
+- Maintain accurate outstanding balances.
+- Implement database constraints and transactional integrity.
+- Keep customer, admin and accounting figures consistent.
+- Apply backend validation to every financial operation.
+
+Do not compromise these requirements for faster development.
+
+---
+
+# 8. DEVELOPMENT EXECUTION RULES
+
+Work autonomously through the implementation phases.
+
+Do not stop after creating a development plan.
+
+Do not request confirmation for every minor implementation decision.
+
+Continue to the next phase after completing the applicable automated verification and acceptance criteria.
+
+Where a task is blocked by missing credentials, external API access, unresolved commercial requirements or regulatory decisions:
+
+1. Record the blocker.
+2. Identify the affected functionality.
+3. Continue implementing independent functionalities.
+4. Do not fabricate successful integrations.
+5. Do not make unapproved financial or regulatory assumptions.
+
+Do not proceed with unsafe or irreversible operations.
+
+Do not delete existing databases, unrelated files or production records.
+
+Do not deploy to production without explicit authorisation.
+
+---
+
+# 9. DOCUMENTATION AND PROGRESS TRACKING
+
+Continuously update:
+
+## Task.md
+
+- Pending tasks.
+- Tasks in progress.
+- Completed tasks.
+- Blocked tasks.
+- Acceptance criteria.
+- Verification results.
+
+## memory.md
+
+- Confirmed project decisions.
+- Architectural decisions.
+- Business rules.
+- Outstanding requirements.
+- Development environment details.
+- Known blockers.
+
+Do not store passwords or API secrets in this file.
+
+## changelog.md
+
+- Features implemented.
+- Bugs fixed.
+- Database migrations.
+- UI/UX changes.
+- Security improvements.
+- Integration changes.
+
+## Roadmap.md
+
+- Phase progress.
+- Dependencies.
+- Remaining milestones.
+- Release blockers.
+
+## README.md
+
+- Installation.
+- Environment configuration.
+- Database setup.
+- Seed commands.
+- Application startup.
+- Testing commands.
+- Local development URLs.
+
+Keep the documentation consistent with the actual implementation.
+
+---
+
+# 10. REPORT AFTER EVERY PHASE
+
+At the end of each phase, provide:
+
+### Phase completed
+
+State the phase number and name.
+
+### Implementation summary
+
+Describe actual functionalities implemented.
+
+### Files created or modified
+
+List important files.
+
+### Database changes
+
+List models and migrations.
+
+### Test results
+
+Provide actual commands and results.
+
+### Application URLs
+
+Provide verified local URLs.
+
+### Login instructions
+
+Provide safe instructions for accessing development accounts.
+
+### Manual browser acceptance checklist
+
+Provide:
+
+- Steps to perform.
+- Expected results.
+- Relevant login role.
+- Relevant application URL.
+
+### Outstanding issues
+
+Clearly identify incomplete functionalities and blockers.
+
+### Next phase
+
+State the next implementation phase and continue where technically possible.
+
+Do not repeatedly ask me to approve every development phase.
+
+---
+
+# 11. FINAL GOAL COMPLETION REQUIREMENTS
+
+The goal is complete only when all independently implementable requirements have been implemented and verified, with any external dependencies explicitly documented.
+
+The following must be operational:
+
+- Public website.
+- Customer registration.
+- Customer onboarding.
+- Customer login.
+- Administrator login.
+- Default seeded Super Admin.
+- Customer dashboard.
+- Administration dashboard.
+- Staff roles and permissions.
+- Loan package management.
+- Loan applications.
+- Credit assessment.
+- Loan approvals.
+- Offer letters.
+- Collateral management.
+- Loan disbursement.
+- Individual interest adjustment.
+- Repayments and collections.
+- Agent management.
+- Loan recovery and settlement.
+- Local government management.
+- Payroll management.
+- Accounting and financial reports.
+- Audit trail.
+- In-app notifications.
+- Editable branding.
+- Editable light and dark mode.
+- External integration configuration.
+- PostgreSQL data persistence.
+- Frontend-to-backend communication.
+
+Actual live third-party integrations remain subject to provider credentials, authorisations and approved business arrangements.
+
+No OTP functionality must be introduced.
+
+The frontend and backend must be running together successfully in the local development environment.
+
+All critical security and financial integrity tests must pass.
+
+Provide a final report showing:
+
+- Completed modules.
+- Remaining modules.
+- Actual test results.
+- Running application URLs.
+- Default administrator login instructions.
+- Database migration status.
+- External integration blockers.
+- Manual acceptance checklist.
+- Production readiness assessment.
+
+Do not declare production readiness where security, compliance or integration requirements remain unresolved.
+
+# START IMPLEMENTATION NOW
+
+Begin by reading the documentation and inspecting:
+
+`C:\xampp\htdocs\xampp\Atbridge_loan\ui_ux\untitled.zip`
+
+Then execute Phase 0 and proceed systematically through all development phases.
+
+Maintain the supplied UI/UX design, implement the actual frontend and backend functionalities, connect PostgreSQL, seed the default administrator and run the complete application end to end.
+
+Do not stop at planning, scaffolding or static prototypes.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Sticker 100pics is 6000
+
+Bag 200pics is 20k 
+
+Business card 100 pics is 20k
+
+
+
+Stickers 3/3 (300pcs) and 2/2 (200pcs) = NGN17,000
+
+Business card (200pcs) =  NGN20,000
+
+Polo size large (2pcs) = NGN16,000
+
+		Total = NGN 53,000
+
+
+1. Sticker = 500pics = 75*500 = NGN37,500
+
+2. Business card = 290*200 = NGN58,000
+
+3. Polo size large (2pcs)  = 12,500*2 = NGN25,000
+
+   Total = NGN120,500
+CIE 62416021079*3000
+
+
+Task.md
+
+rules.md
+
+memory.md
+
+design.md
+
+PRD.md
+
+Roadmap.md
+
+Architecture.md
+
+Agents
+
+changelog.md
+
