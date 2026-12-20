@@ -543,6 +543,7 @@ class Loan(Base):
     interest_outstanding: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     term_months: Mapped[int] = mapped_column(Integer)
     term_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    repayment_frequency: Mapped[str] = mapped_column(String(20), default="monthly")
     status: Mapped[str] = mapped_column(String(24), default="active", index=True)
     disbursed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     schedule_version: Mapped[int] = mapped_column(Integer, default=1)
@@ -564,6 +565,11 @@ class LoanInstallment(Base):
     interest_due: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     principal_paid: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
     interest_paid: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    fee_due: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    penalty_due: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    fee_paid: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    penalty_paid: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="due", index=True)
     loan: Mapped[Loan] = relationship(back_populates="installments")
     __table_args__ = (UniqueConstraint("loan_id", "installment_number", name="uq_loan_installment_number"),)
@@ -578,9 +584,184 @@ class Repayment(Base):
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     interest_allocated: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
     principal_allocated: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    fee_allocated: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    penalty_allocated: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    unallocated_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    payment_method: Mapped[str] = mapped_column(String(30), default="cash")
+    payment_date: Mapped[str] = mapped_column(String(10), default=lambda: utcnow().date().isoformat())
+    transaction_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    narration: Mapped[str] = mapped_column(Text, default="")
+    branch: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    collection_agent_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    verification_status: Mapped[str] = mapped_column(String(30), default="confirmed", index=True)
+    verified_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    receipt_reference: Mapped[str | None] = mapped_column(String(60), unique=True, nullable=True)
+    reversed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reversal_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="confirmed", index=True)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     recorded_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+
+
+class RepaymentAllocation(Base):
+    __tablename__ = "repayment_allocations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    repayment_id: Mapped[int] = mapped_column(ForeignKey("repayments.id", ondelete="RESTRICT"), index=True)
+    installment_id: Mapped[int | None] = mapped_column(ForeignKey("loan_installments.id", ondelete="SET NULL"), nullable=True, index=True)
+    principal_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    interest_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    fee_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    penalty_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class UnappliedCredit(Base):
+    __tablename__ = "unapplied_credits"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    loan_id: Mapped[int | None] = mapped_column(ForeignKey("loans.id", ondelete="SET NULL"), nullable=True, index=True)
+    repayment_id: Mapped[int] = mapped_column(ForeignKey("repayments.id", ondelete="RESTRICT"), index=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    amount_applied: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    status: Mapped[str] = mapped_column(String(24), default="available", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RepaymentImport(Base):
+    __tablename__ = "repayment_imports"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    filename: Mapped[str] = mapped_column(String(255))
+    file_type: Mapped[str] = mapped_column(String(20), default="csv")
+    source: Mapped[str] = mapped_column(String(40), default="bulk_upload")
+    branch: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="draft", index=True)
+    total_rows: Mapped[int] = mapped_column(Integer, default=0)
+    valid_rows: Mapped[int] = mapped_column(Integer, default=0)
+    invalid_rows: Mapped[int] = mapped_column(Integer, default=0)
+    duplicate_rows: Mapped[int] = mapped_column(Integer, default=0)
+    posted_rows: Mapped[int] = mapped_column(Integer, default=0)
+    total_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    valid_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    error_report_json: Mapped[str] = mapped_column(Text, default="[]")
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class RepaymentImportRow(Base):
+    __tablename__ = "repayment_import_rows"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    import_id: Mapped[int] = mapped_column(ForeignKey("repayment_imports.id", ondelete="CASCADE"), index=True)
+    row_number: Mapped[int] = mapped_column(Integer)
+    customer_reference: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    loan_reference: Mapped[str] = mapped_column(String(40), index=True)
+    loan_id: Mapped[int | None] = mapped_column(ForeignKey("loans.id", ondelete="SET NULL"), nullable=True, index=True)
+    customer_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    payment_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    payment_method: Mapped[str] = mapped_column(String(30), default="bank_transfer")
+    transaction_reference: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    employer_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    agent_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    branch: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    narration: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(30), default="valid", index=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    repayment_id: Mapped[int | None] = mapped_column(ForeignKey("repayments.id", ondelete="SET NULL"), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (UniqueConstraint("import_id", "row_number", name="uq_repayment_import_row"),)
+
+
+class CollectionAssignment(Base):
+    __tablename__ = "collection_assignments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    agent_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    customer_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=True, index=True)
+    loan_id: Mapped[int | None] = mapped_column(ForeignKey("loans.id", ondelete="RESTRICT"), nullable=True, index=True)
+    branch: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    collection_area: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    expected_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    status: Mapped[str] = mapped_column(String(24), default="active", index=True)
+    assigned_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    assigned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    effective_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    end_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    reassignment_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class AgentRemittance(Base):
+    __tablename__ = "agent_remittances"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    agent_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    branch: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    collection_period_start: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    collection_period_end: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    total_collections: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    amount_remitted: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    remittance_date: Mapped[str] = mapped_column(String(10))
+    payment_method: Mapped[str] = mapped_column(String(30), default="bank_transfer")
+    receiving_account: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    transaction_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), default="pending", index=True)
+    discrepancy_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    verified_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class EmployerRemittance(Base):
+    __tablename__ = "employer_remittances"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    employer_reference: Mapped[str] = mapped_column(String(160), index=True)
+    branch: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    remittance_date: Mapped[str] = mapped_column(String(10))
+    amount_received: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    amount_allocated: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    unallocated_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    transaction_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), default="pending", index=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    verified_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class RepaymentReconciliation(Base):
+    __tablename__ = "repayment_reconciliations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    channel: Mapped[str] = mapped_column(String(30), index=True)
+    branch: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    receiving_account: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    period_start: Mapped[str] = mapped_column(String(10))
+    period_end: Mapped[str] = mapped_column(String(10))
+    expected_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    received_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    matched_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    unmatched_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    status: Mapped[str] = mapped_column(String(30), default="unreconciled", index=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class RepaymentSetting(Base):
+    __tablename__ = "repayment_settings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    value_json: Mapped[str] = mapped_column(Text, default="{}")
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
 class InterestAdjustment(Base):

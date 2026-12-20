@@ -207,6 +207,10 @@ export interface ApiInstallment {
   interest_due: string;
   principal_paid: string;
   interest_paid: string;
+  fee_due?: string;
+  penalty_due?: string;
+  fee_paid?: string;
+  penalty_paid?: string;
   status: string;
 }
 
@@ -221,6 +225,8 @@ export interface ApiLoan {
   principal_outstanding: string;
   interest_outstanding: string;
   term_months: number;
+  term_days?: number | null;
+  repayment_frequency?: string;
   status: string;
   disbursed_at: string;
   schedule_version: number;
@@ -888,6 +894,109 @@ export function submitLoanApplication(productId: number, purpose: string, amount
 export function recordRepayment(loanId: number, amount: string, idempotencyKey: string) {
   return request(`/api/v1/loans/${loanId}/repayments`, { method: 'POST', body: JSON.stringify({ amount, idempotency_key: idempotencyKey }) });
 }
+
+export interface RepaymentDashboardRow {
+  id: number;
+  loan_id: number;
+  reference: string;
+  idempotency_key: string;
+  amount: string;
+  interest_allocated: string;
+  principal_allocated: string;
+  fee_allocated?: string;
+  penalty_allocated?: string;
+  unallocated_amount?: string;
+  payment_method?: string;
+  payment_date?: string | null;
+  transaction_reference?: string | null;
+  verification_status?: string;
+  receipt_reference?: string | null;
+  status: string;
+  received_at: string;
+  customer_name: string;
+  customer_reference?: string | null;
+  loan_reference: string;
+  product_name: string;
+}
+
+export interface RepaymentDashboard {
+  expected_today: string;
+  confirmed_today: string;
+  shortfall_today: string;
+  expected_week: string;
+  expected_month: string;
+  total_received: string;
+  principal_outstanding: string;
+  interest_outstanding: string;
+  portfolio_outstanding: string;
+  overdue_amount: string;
+  pending_verification: number;
+  partial_installments: number;
+  unremitted_collections: string;
+  repayments: RepaymentDashboardRow[];
+}
+
+export interface RepaymentLoanSearchResult {
+  loan_id: number;
+  loan_reference: string;
+  customer_id: number;
+  customer_name: string;
+  customer_reference?: string | null;
+  product_name: string;
+  status: string;
+  principal: string;
+  total_repayable: string;
+  principal_outstanding: string;
+  interest_outstanding: string;
+  outstanding_balance: string;
+  next_repayment_date?: string | null;
+  next_repayment_amount: string;
+  overdue_amount: string;
+}
+
+export interface RepaymentDetail {
+  loan: ApiLoan;
+  customer: { id: number; name: string; email?: string | null; phone?: string | null; reference?: string | null };
+  product: { id: number; name: string };
+  repayments: RepaymentDashboardRow[];
+  allocations: Array<{ installment_id?: number | null; installment_number?: number | null; principal_amount: string; interest_amount: string; fee_amount: string; penalty_amount: string }>;
+  unapplied_credit: string;
+  overdue_amount: string;
+}
+
+export function fetchRepaymentDashboard() { return request<RepaymentDashboard>('/api/v1/admin/repayments/dashboard'); }
+export function searchRepaymentLoans(query: string) { return request<RepaymentLoanSearchResult[]>(`/api/v1/admin/repayments/loans/search?q=${encodeURIComponent(query)}`); }
+export function recordAdminRepayment(payload: { loan_id: number; amount: string; payment_method: string; payment_date: string; transaction_reference?: string; branch?: string; collection_agent_id?: number; narration?: string; idempotency_key: string }) { return request<RepaymentDashboardRow>('/api/v1/admin/repayments', { method: 'POST', body: JSON.stringify(payload) }); }
+export function verifyAdminRepayment(id: number, action: 'confirm' | 'reject', reason: string) { return request<RepaymentDashboardRow>(`/api/v1/admin/repayments/${id}/verify`, { method: 'POST', body: JSON.stringify({ action, reason }) }); }
+export function reverseAdminRepayment(id: number, reason: string) { return request<RepaymentDashboardRow>(`/api/v1/admin/repayments/${id}/reverse`, { method: 'POST', body: JSON.stringify({ reason }) }); }
+export function fetchRepaymentDetails(loanId: number) { return request<RepaymentDetail>(`/api/v1/admin/loans/${loanId}/repayment-details`); }
+export async function downloadRepaymentReceipt(id: number) { const response = await fetch(`${API_URL}/api/v1/admin/repayments/${id}/receipt`, { credentials: 'include' }); if (!response.ok) throw new ApiError(response.status, 'Unable to download receipt'); return response.blob(); }
+
+export interface RepaymentImportBatch { id: number; reference: string; filename: string; file_type?: string; branch?: string | null; status: string; total_rows: number; valid_rows: number; invalid_rows: number; duplicate_rows: number; posted_rows: number; total_amount: string; valid_amount: string; uploaded_by?: string; created_at?: string; errors?: Array<{ row_number: number; loan_reference?: string; message: string }>; rows?: Array<Record<string, unknown>>; }
+export interface CollectionAgent { id: number; name: string; email: string; phone?: string | null; active: boolean; assigned_loans: number; confirmed_collections: string; verified_remittances: string; unremitted: string; }
+export interface CollectionAssignment { id: number; agent_id: number; agent_name: string; customer_name?: string | null; loan_id?: number | null; loan_reference?: string | null; branch?: string | null; collection_area?: string | null; expected_amount: string; status: string; assigned_at: string; }
+
+export function downloadRepaymentImportTemplate() { return fetch(`${API_URL}/api/v1/admin/repayments/import-template`, { credentials: 'include' }).then(async (response) => { if (!response.ok) throw new ApiError(response.status, 'Unable to download import template'); return response.blob(); }); }
+export function previewRepaymentImport(file: File) { const body = new FormData(); body.append('file', file); return request<RepaymentImportBatch & { rows: Array<Record<string, unknown>> }>('/api/v1/admin/repayments/imports/preview', { method: 'POST', body }); }
+export function createRepaymentImport(file: File, branch?: string) { const body = new FormData(); body.append('file', file); if (branch) body.append('branch', branch); return request<RepaymentImportBatch>('/api/v1/admin/repayments/imports', { method: 'POST', body }); }
+export function fetchRepaymentImports() { return request<RepaymentImportBatch[]>('/api/v1/admin/repayments/imports'); }
+export function fetchRepaymentImport(id: number) { return request<RepaymentImportBatch>(`/api/v1/admin/repayments/imports/${id}`); }
+export function postRepaymentImport(id: number) { return request<RepaymentImportBatch>(`/api/v1/admin/repayments/imports/${id}/post`, { method: 'POST', body: JSON.stringify({}) }); }
+export function fetchCollectionAgents() { return request<CollectionAgent[]>('/api/v1/admin/repayments/collection-agents'); }
+export function fetchDailyCollections(collectionDate?: string) { return request<{ date: string; expected_total: string; actual_total: string; collections: Array<Record<string, string | number>> }>(`/api/v1/admin/repayments/daily-collections${collectionDate ? `?collection_date=${encodeURIComponent(collectionDate)}` : ''}`); }
+export function createCollectionAgent(payload: Record<string, unknown>) { return request<CollectionAgent>('/api/v1/admin/repayments/collection-agents', { method: 'POST', body: JSON.stringify(payload) }); }
+export function fetchCollectionAssignments() { return request<CollectionAssignment[]>('/api/v1/admin/repayments/assignments'); }
+export function createCollectionAssignment(payload: Record<string, unknown>) { return request('/api/v1/admin/repayments/assignments', { method: 'POST', body: JSON.stringify(payload) }); }
+export function fetchAgentRemittances() { return request<Array<Record<string, string | number>>>('/api/v1/admin/repayments/agent-remittances'); }
+export function createAgentRemittance(payload: Record<string, unknown>) { return request('/api/v1/admin/repayments/agent-remittances', { method: 'POST', body: JSON.stringify(payload) }); }
+export function verifyAgentRemittance(id: number, action = 'verify') { return request(`/api/v1/admin/repayments/agent-remittances/${id}/verify`, { method: 'POST', body: JSON.stringify({ action }) }); }
+export function fetchEmployerRemittances() { return request<Array<Record<string, string | number>>>('/api/v1/admin/repayments/employer-remittances'); }
+export function createEmployerRemittance(payload: Record<string, unknown>) { return request('/api/v1/admin/repayments/employer-remittances', { method: 'POST', body: JSON.stringify(payload) }); }
+export function fetchRepaymentReconciliation() { return request<{ total_recorded: string; total_reconciled: string; unreconciled: string; records: Array<Record<string, string | number>> }>('/api/v1/admin/repayments/reconciliation'); }
+export function createRepaymentReconciliation(payload: Record<string, unknown>) { return request('/api/v1/admin/repayments/reconciliation', { method: 'POST', body: JSON.stringify(payload) }); }
+export function fetchCollectionReport() { return request<{ count: number; total: string; principal: string; interest: string; by_payment_method: Record<string, string> }>('/api/v1/admin/repayments/reports/collections'); }
+export function fetchRepaymentSettings() { return request<Record<string, unknown>>('/api/v1/admin/repayments/settings'); }
+export function updateRepaymentSettings(payload: Record<string, unknown>) { return request<Record<string, unknown>>('/api/v1/admin/repayments/settings', { method: 'PUT', body: JSON.stringify(payload) }); }
 
 export function saveThemeConfiguration(payload: { name: string; light: Record<string, string>; dark: Record<string, string>; published: boolean }) {
   return request('/api/v1/admin/theme', { method: 'POST', body: JSON.stringify(payload) });

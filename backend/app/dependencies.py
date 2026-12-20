@@ -69,9 +69,9 @@ LEGACY_ROLE_PERMISSIONS: dict[str, set[str]] = {
         "loan_approvals.view", "loan_approvals.approve", "loan_approvals.reject", "loan_approvals.return_for_review",
         "credit_assessment.view", "credit_assessment.view_financial", "credit_assessment.review", "credit_assessment.override", "credit_assessment.report",
     },
-    "accountant": {"loan_disbursements.view", "loan_disbursements.execute", "active_loans.view", "repayments.view", "settled_loans.view"},
+    "accountant": {"loan_disbursements.view", "loan_disbursements.execute", "active_loans.view", "repayments.view", "repayments.record", "repayments.verify", "repayments.import", "repayments.confirm_import", "repayments.record_remittance", "repayments.verify_remittance", "repayments.reconcile_funds", "repayments.reports", "repayments.export", "repayments.settings", "settled_loans.view"},
     "recovery_officer": {"applications.view", "repayments.view", "loan_recovery.view", "settled_loans.view"},
-    "collection_agent": {"applications.view", "repayments.view", "loan_recovery.view", "settled_loans.view"},
+    "collection_agent": {"applications.view", "repayments.view", "repayments.record", "repayments.record_remittance", "loan_recovery.view", "settled_loans.view"},
     "management": {"applications.view", "loan_approvals.view", "loan_offers.view"},
 }
 

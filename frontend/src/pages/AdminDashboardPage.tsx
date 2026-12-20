@@ -15,6 +15,8 @@ import { AdminOfferLetterTemplateEditorPage, AdminOfferLetterTemplatesPage } fro
 import { AdminGeneratedOffersPage } from './AdminGeneratedOffersPage';
 import { AdminCreditAssessmentPage } from './AdminCreditAssessmentPage';
 import { AdminCreditAssessmentSettingsPage } from './AdminCreditAssessmentSettingsPage';
+import { AdminRepaymentDetailsPage, AdminRepaymentsPage } from './AdminRepaymentsPage';
+import { AdminBulkRepaymentsPage, AdminCollectionAgentsPage, AdminRepaymentReconciliationPage, AdminRepaymentRemittancesPage, AdminRepaymentReportsPage, AdminRepaymentSettingsPage } from './AdminRepaymentOperationsPage';
 import { Pagination } from '../components/Pagination';
 import { canAccess } from '../lib/authorization';
 
@@ -44,6 +46,7 @@ export const AdminDashboardPage: React.FC = () => {
     adminCustomerEdit,
     adminLoanProductId,
     adminLoanApplicationId,
+    adminLoanId,
     adminOfferLetterTemplateId,
     setAdminSection,
     theme,
@@ -279,6 +282,14 @@ export const AdminDashboardPage: React.FC = () => {
     'active-loans': ['active_loans.view'],
     'interest-adjustments': ['interest_adjustments.view'],
     repayments: ['repayments.view'],
+    'repayment-bulk': ['repayments.import'],
+    'repayment-agents': ['repayments.manage_agents'],
+    'repayment-agent-remittances': ['repayments.record_remittance'],
+    'repayment-employer-remittances': ['repayments.record_remittance'],
+    'repayment-reconciliation': ['repayments.reconcile_funds'],
+    'repayment-reports': ['repayments.reports'],
+    'repayment-settings': ['repayments.settings'],
+    'repayment-detail': ['repayments.view'],
     'loan-recovery': ['loan_recovery.view'],
     'settled-loans': ['settled_loans.view'],
   };
@@ -452,6 +463,14 @@ export const AdminDashboardPage: React.FC = () => {
     'active-loans': 'Active Loans',
     'interest-adjustments': 'Interest Adjustments',
     repayments: 'Repayments',
+    'repayment-bulk': 'Bulk Repayments',
+    'repayment-agents': 'Collection Agents',
+    'repayment-agent-remittances': 'Agent Remittances',
+    'repayment-employer-remittances': 'Employer Remittances',
+    'repayment-reconciliation': 'Financial Reconciliation',
+    'repayment-reports': 'Collection Reports',
+    'repayment-settings': 'Repayment Settings',
+    'repayment-detail': 'Repayment Details',
     'loan-recovery': 'Loan Recovery',
     'settled-loans': 'Settled Loans',
     property: 'Property Financing',
@@ -1428,7 +1447,15 @@ export const AdminDashboardPage: React.FC = () => {
           {adminSection === 'loan-disbursements' && <AdminLoanDisbursementPage />}
           {adminSection === 'active-loans' && <AdminActiveLoansPage />}
           {adminSection === 'interest-adjustments' && <AdminLoanUnavailablePage title="Interest Adjustments" description="Interest adjustments use an independent approval workflow and are not fabricated in this navigation placeholder." />}
-          {adminSection === 'repayments' && <AdminLoanUnavailablePage title="Repayments" description="Repayment management remains available through the existing protected financial workflow." />}
+          {adminSection === 'repayments' && <AdminRepaymentsPage can={can} />}
+          {adminSection === 'repayment-bulk' && <AdminBulkRepaymentsPage can={can} />}
+          {adminSection === 'repayment-agents' && <AdminCollectionAgentsPage can={can} />}
+          {adminSection === 'repayment-agent-remittances' && <AdminRepaymentRemittancesPage can={can} />}
+          {adminSection === 'repayment-employer-remittances' && <AdminRepaymentRemittancesPage employer can={can} />}
+          {adminSection === 'repayment-reconciliation' && <AdminRepaymentReconciliationPage can={can} />}
+          {adminSection === 'repayment-reports' && <AdminRepaymentReportsPage can={can} />}
+          {adminSection === 'repayment-settings' && <AdminRepaymentSettingsPage can={can} />}
+          {adminSection === 'repayment-detail' && adminLoanId && <AdminRepaymentDetailsPage loanId={adminLoanId} can={can} />}
           {adminSection === 'loan-recovery' && <AdminLoanUnavailablePage title="Loan Recovery" description="Recovery operations are reserved for the approved collections phase." />}
           {adminSection === 'settled-loans' && <AdminLoanUnavailablePage title="Settled Loans" description="Settled-loan reporting is not yet enabled in the current operational scope." />}
 

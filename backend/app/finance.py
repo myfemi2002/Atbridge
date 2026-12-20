@@ -1,5 +1,5 @@
 from calendar import monthrange
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 import secrets
 
@@ -59,7 +59,21 @@ def add_months(start: date, months: int) -> date:
 
 
 def build_schedule(loan_id: int, start: date, terms: dict[str, Decimal | int | str]) -> list[LoanInstallment]:
-    term = int(terms["term_months"])
+    frequency = str(terms.get("repayment_frequency", "monthly"))
+    term_days = int(terms.get("term_days") or 0)
+    term_months = int(terms.get("term_months") or 1)
+    if frequency == "daily" and term_days:
+        term = term_days
+    elif frequency == "weekly" and term_days:
+        term = max(1, (term_days + 6) // 7)
+    elif frequency == "biweekly" and term_days:
+        term = max(1, (term_days + 13) // 14)
+    elif frequency == "quarterly":
+        term = max(1, (term_months + 2) // 3)
+    elif frequency == "annually":
+        term = max(1, (term_months + 11) // 12)
+    else:
+        term = max(1, term_months)
     principal = Decimal(terms["principal"])
     interest = Decimal(terms["interest_amount"])
     installment = Decimal(terms["installment_amount"])
@@ -70,12 +84,31 @@ def build_schedule(loan_id: int, start: date, terms: dict[str, Decimal | int | s
         interest_due = money(installment - principal_due) if number < term else money(interest_remaining)
         principal_remaining -= principal_due
         interest_remaining -= interest_due
-        rows.append(LoanInstallment(loan_id=loan_id, installment_number=number, due_date=add_months(start, number).isoformat(), principal_due=principal_due, interest_due=interest_due, principal_paid=ZERO, interest_paid=ZERO, status="due"))
+        if frequency == "daily":
+            due_date = start + timedelta(days=number)
+        elif frequency == "weekly":
+            due_date = start + timedelta(days=number * 7)
+        elif frequency == "biweekly":
+            due_date = start + timedelta(days=number * 14)
+        elif frequency == "quarterly":
+            due_date = add_months(start, number * 3)
+        elif frequency == "annually":
+            due_date = add_months(start, number * 12)
+        else:
+            due_date = add_months(start, number)
+        rows.append(LoanInstallment(loan_id=loan_id, installment_number=number, due_date=due_date.isoformat(), principal_due=principal_due, interest_due=interest_due, principal_paid=ZERO, interest_paid=ZERO, fee_due=ZERO, penalty_due=ZERO, fee_paid=ZERO, penalty_paid=ZERO, status="upcoming"))
     return rows
 
 
 def ledger_accounts(db: Session) -> dict[str, LedgerAccount]:
-    definitions = {"cash": ("1000", "Cash and bank", "asset"), "loan_receivable": ("1200", "Loan principal receivable", "asset"), "interest_income": ("4000", "Interest income", "income")}
+    definitions = {
+        "cash": ("1000", "Cash and bank", "asset"),
+        "loan_receivable": ("1200", "Loan principal receivable", "asset"),
+        "unapplied_credit": ("2100", "Unapplied customer credits", "liability"),
+        "interest_income": ("4000", "Interest income", "income"),
+        "fee_income": ("4010", "Loan fee income", "income"),
+        "penalty_income": ("4020", "Late payment penalty income", "income"),
+    }
     result: dict[str, LedgerAccount] = {}
     for key, (code, name, account_type) in definitions.items():
         account = db.scalar(select(LedgerAccount).where(LedgerAccount.code == code))

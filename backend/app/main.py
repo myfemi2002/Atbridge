@@ -2,9 +2,13 @@ from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 import base64
+import csv
+import io
 import json
 import re
 import secrets
+import zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile, status
@@ -17,13 +21,13 @@ from .config import get_settings
 from .db import Base, SessionLocal, engine, get_db
 from .dependencies import current_session, current_user, has_permission, require_csrf, require_roles, user_permission_codes
 from .finance import build_schedule, ledger_accounts, money, post_balanced_entry, quote
-from .models import AuditEvent, BankReference, ContactSubmission, CreditAssessment, CreditAssessmentCategory, CreditAssessmentPolicyConfig, CreditAssessmentReview, CreditAssessmentTemplate, CreditAssessmentTemplateAssignment, CustomerConsent, CustomerDocument, CustomerGuarantor, CustomerNextOfKin, CustomerProfile, Department, Disbursement, EmploymentCategory, InterestAdjustment, JournalEntry, JournalLine, Loan, LoanApplication, LoanApplicationCorrection, LoanApplicationDraft, LoanApplicationStatusHistory, LoanInstallment, LoanOffer, LoanOfferAcceptedDocument, LoanOfferAcceptance, LoanOfferDocument, LoanProduct, LoanProductConfiguration, LoanProductVersion, Notification, OfferLetterTemplate, OfferLetterTemplateProduct, OfferLetterTemplateVersion, OnboardingProgress, OnboardingSubmission, PasswordResetToken, Permission, ReferenceLocalGovernment, ReferenceState, Repayment, Role, RolePermission, SessionRecord, StaffProfile, ThemeSetting, User, UserRole
+from .models import AgentRemittance, AuditEvent, BankReference, CollectionAssignment, ContactSubmission, CreditAssessment, CreditAssessmentCategory, CreditAssessmentPolicyConfig, CreditAssessmentReview, CreditAssessmentTemplate, CreditAssessmentTemplateAssignment, CustomerConsent, CustomerDocument, CustomerGuarantor, CustomerNextOfKin, CustomerProfile, Department, Disbursement, EmployerRemittance, EmploymentCategory, InterestAdjustment, JournalEntry, JournalLine, Loan, LoanApplication, LoanApplicationCorrection, LoanApplicationDraft, LoanApplicationStatusHistory, LoanInstallment, LoanOffer, LoanOfferAcceptedDocument, LoanOfferAcceptance, LoanOfferDocument, LoanProduct, LoanProductConfiguration, LoanProductVersion, Notification, OfferLetterTemplate, OfferLetterTemplateProduct, OfferLetterTemplateVersion, OnboardingProgress, OnboardingSubmission, PasswordResetToken, Permission, ReferenceLocalGovernment, ReferenceState, Repayment, RepaymentAllocation, RepaymentImport, RepaymentImportRow, RepaymentReconciliation, RepaymentSetting, Role, RolePermission, SessionRecord, StaffProfile, ThemeSetting, UnappliedCredit, User, UserRole
 from .privacy import encrypt_field, lookup_digest
 from .offer_letters import generate_accepted_offer_document, generate_offer_document, render_offer_template_preview
 from .offer_letter_templates import ALLOWED_VARIABLES, DEFAULT_MASTER_HTML, content_hash, html_to_text, sanitize_html
 from .reference_data import BANKS, EMPLOYMENT_CATEGORIES, STATE_LGAS
 from .schemas import AdminCustomerDetailOut, AdminCustomerUpdateIn, AdminDashboardTransactionOut, AdminLoanApplicationOut, ApplicationActionIn, AuditEventOut, ContactSubmissionIn, ContactSubmissionOut, CorrectionRequestIn, CustomerDashboardOut, CustomerDocumentOut, DashboardOut, DepartmentIn, DepartmentOut, DisbursementIn, DraftSaveIn, EmploymentStepIn, FinancialStepIn, ForgotPasswordIn, GuarantorIn, IdentityStepIn, InstallmentOut, InterestAdjustmentIn, InterestAdjustmentOut, KycDecisionIn, LoanApplicantSummaryOut, LoanApplicationAssignmentIn, LoanApplicationCorrectionIn, LoanApplicationDraftIn, LoanApplicationDraftOut, LoanApplicationIn, LoanApplicationOut, LoanApplicationStatusHistoryOut, LoanApplicationStatusIn, LoanCalculatorIn, LoanOut, LoanProductConfigurationIn, LoanProductIn, LoanProductManageIn, LoanProductManageOut, LoanProductOut, LoanProductVersionOut, LoanStatementOut, LoanSummaryReportOut, LoginIn, MeOut, NextOfKinIn, NotificationOut, OfferAcceptanceIn, OfferOut, OfferLetterTemplateAssignmentsIn, OfferLetterTemplateIn, OfferLetterTemplateOut, OfferLetterTemplatePreviewIn, OfferLetterTemplateUpdateIn, OnboardingStateOut, OnboardingSubmitIn, PermissionOut, PersonalStepIn, ProfileUpdateIn, QuoteOut, RepaymentIn, RepaymentOut, RegisterIn, ResetPasswordIn, ReviewDecisionIn, RoleAssignmentIn, RoleIn, RoleOut, StaffCreateIn, StaffCustomerCreateIn, StaffDetailOut, StatementEntryOut, ThemeIn, ThemeOut, UserOut, UserStatusIn
-from .schemas import ApplicationInterestAdjustmentIn, CreditAssessmentAssignmentIn, CreditAssessmentCategoryIn, CreditAssessmentPolicyConfigIn, CreditAssessmentReviewIn, CreditAssessmentRunIn, CreditAssessmentTemplateIn
+from .schemas import ApplicationInterestAdjustmentIn, CreditAssessmentAssignmentIn, CreditAssessmentCategoryIn, CreditAssessmentPolicyConfigIn, CreditAssessmentReviewIn, CreditAssessmentRunIn, CreditAssessmentTemplateIn, RepaymentAllocationOut, RepaymentDashboardOut, RepaymentDashboardRowOut, RepaymentDetailOut, RepaymentLoanSearchOut, RepaymentRecordIn, RepaymentReversalIn, RepaymentVerificationIn
 from .security import hash_password, new_reset_token, new_session_values, token_digest, verify_password
 from .credit_assessment import assessment_payload, render_credit_assessment_pdf, run_credit_assessment, seed_credit_reference_data
 
@@ -111,6 +115,19 @@ PERMISSION_SEED = (
     ("active_loans.view", "View active loans", "active_loans"),
     ("interest_adjustments.view", "View interest adjustments", "interest_adjustments"),
     ("repayments.view", "View repayments", "repayments"),
+    ("repayments.record", "Record repayments", "repayments"),
+    ("repayments.verify", "Verify repayments", "repayments"),
+    ("repayments.reverse", "Reverse repayments", "repayments"),
+    ("repayments.reconcile", "Reconcile repayments", "repayments"),
+    ("repayments.export", "Export repayment reports", "repayments"),
+    ("repayments.import", "Import bulk repayments", "repayments"),
+    ("repayments.confirm_import", "Confirm bulk repayment imports", "repayments"),
+    ("repayments.manage_agents", "Manage collection agents and assignments", "repayments"),
+    ("repayments.record_remittance", "Record agent and employer remittances", "repayments"),
+    ("repayments.verify_remittance", "Verify remittances", "repayments"),
+    ("repayments.reconcile_funds", "Reconcile received funds", "repayments"),
+    ("repayments.reports", "View collection reports", "repayments"),
+    ("repayments.settings", "Manage repayment settings", "repayments"),
     ("loan_recovery.view", "View loan recovery", "loan_recovery"),
     ("settled_loans.view", "View settled loans", "settled_loans"),
 )
@@ -288,11 +305,35 @@ def ensure_application_assignment_columns() -> None:
             connection.execute(text(f"ALTER TABLE loan_applications ADD COLUMN {name} {sql_type}"))
 
 
+def ensure_repayment_schema() -> None:
+    """Add repayment columns to an existing local smoke database.
+
+    Fresh PostgreSQL deployments use the Alembic migration. The development
+    server also supports an existing SQLite smoke database, so its additive
+    columns are brought forward without dropping customer or loan records.
+    """
+    table_columns = {table: {column["name"] for column in inspect(engine).get_columns(table)} for table in ("loans", "loan_installments", "repayments") if table in inspect(engine).get_table_names()}
+    additions = {
+        "loans": {"repayment_frequency": "VARCHAR(20) NOT NULL DEFAULT 'monthly'"},
+        "loan_installments": {"fee_due": "NUMERIC(14,2) NOT NULL DEFAULT 0", "penalty_due": "NUMERIC(14,2) NOT NULL DEFAULT 0", "fee_paid": "NUMERIC(14,2) NOT NULL DEFAULT 0", "penalty_paid": "NUMERIC(14,2) NOT NULL DEFAULT 0", "paid_at": "TIMESTAMP NULL"},
+        "repayments": {
+            "fee_allocated": "NUMERIC(14,2) NOT NULL DEFAULT 0", "penalty_allocated": "NUMERIC(14,2) NOT NULL DEFAULT 0", "unallocated_amount": "NUMERIC(14,2) NOT NULL DEFAULT 0", "payment_method": "VARCHAR(30) NOT NULL DEFAULT 'cash'", "payment_date": "VARCHAR(10) NOT NULL DEFAULT ''", "transaction_reference": "VARCHAR(120) NULL", "narration": "TEXT NOT NULL DEFAULT ''", "branch": "VARCHAR(120) NULL", "collection_agent_id": "INTEGER NULL", "verification_status": "VARCHAR(30) NOT NULL DEFAULT 'confirmed'", "verified_by_id": "INTEGER NULL", "verified_at": "TIMESTAMP NULL", "rejection_reason": "TEXT NULL", "receipt_reference": "VARCHAR(60) NULL", "reversed_at": "TIMESTAMP NULL", "reversal_reason": "TEXT NULL",
+        },
+    }
+    with engine.begin() as connection:
+        for table, columns in additions.items():
+            existing = table_columns.get(table, set())
+            for name, sql_type in columns.items():
+                if name not in existing:
+                    connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}"))
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     if settings.app_env == "development":
         Base.metadata.create_all(bind=engine)
         ensure_application_assignment_columns()
+        ensure_repayment_schema()
         seed_reference_data()
         seed_access_control()
         db = SessionLocal()
@@ -2899,10 +2940,12 @@ def disburse_application(application_id: int, payload: DisbursementIn, auth=Depe
         raise HTTPException(status_code=409, detail="Disbursement requires an approved live offer document")
     if not acceptance:
         raise HTTPException(status_code=409, detail="Disbursement requires a completed customer acceptance")
-    loan = Loan(reference=f"ATL-{secrets.token_hex(5).upper()}", application_id=application.id, customer_id=application.applicant_id, product_id=application.product_id, principal=offer.principal, interest_amount=offer.interest_amount, total_repayable=offer.total_repayable, principal_outstanding=offer.principal, interest_outstanding=offer.interest_amount, term_months=application.term_months, term_days=application.term_days, status="active")
+    product = db.get(LoanProduct, application.product_id)
+    repayment_frequency = product.repayment_frequency if product else "monthly"
+    loan = Loan(reference=f"ATL-{secrets.token_hex(5).upper()}", application_id=application.id, customer_id=application.applicant_id, product_id=application.product_id, principal=offer.principal, interest_amount=offer.interest_amount, total_repayable=offer.total_repayable, principal_outstanding=offer.principal, interest_outstanding=offer.interest_amount, term_months=application.term_months, term_days=application.term_days, repayment_frequency=repayment_frequency, status="active")
     db.add(loan)
     db.flush()
-    terms = {"principal": offer.principal, "interest_amount": offer.interest_amount, "installment_amount": offer.installment_amount, "term_months": application.term_months}
+    terms = {"principal": offer.principal, "interest_amount": offer.interest_amount, "installment_amount": offer.installment_amount, "term_months": application.term_months, "term_days": application.term_days or 0, "repayment_frequency": repayment_frequency}
     db.add_all(build_schedule(loan.id, date.today(), terms))
     accounts = ledger_accounts(db)
     post_balanced_entry(db, source_type="disbursement", source_id=str(loan.id), description=f"Loan disbursement {loan.reference}", actor_id=user.id, lines=[(accounts["loan_receivable"], loan.principal, Decimal("0"), loan.id), (accounts["cash"], Decimal("0"), loan.principal, loan.id)])
@@ -2947,53 +2990,692 @@ def loan_statement(loan_id: int, user: User = Depends(current_user), db: Session
     entries: list[StatementEntryOut] = []
     if disbursement:
         entries.append(StatementEntryOut(date=disbursement.confirmed_at.date().isoformat(), reference=disbursement.reference, entry_type="disbursement", amount=disbursement.amount))
-    repayments = list(db.scalars(select(Repayment).where(Repayment.loan_id == loan.id).order_by(Repayment.received_at)))
+    repayments = list(db.scalars(select(Repayment).where(Repayment.loan_id == loan.id, Repayment.status.in_(("confirmed", "posted"))).order_by(Repayment.received_at)))
     entries.extend(StatementEntryOut(date=repayment.received_at.date().isoformat(), reference=repayment.reference, entry_type="repayment", amount=repayment.amount, principal_allocated=repayment.principal_allocated, interest_allocated=repayment.interest_allocated) for repayment in repayments)
     return LoanStatementOut(loan_id=loan.id, reference=loan.reference, principal=loan.principal, total_repayable=loan.total_repayable, principal_outstanding=loan.principal_outstanding, interest_outstanding=loan.interest_outstanding, entries=entries)
+
+
+def _refresh_installment_status(installment: LoanInstallment, as_of: date | None = None) -> None:
+    as_of = as_of or date.today()
+    principal_remaining = money(installment.principal_due - installment.principal_paid)
+    interest_remaining = money(installment.interest_due - installment.interest_paid)
+    fee_remaining = money((installment.fee_due or Decimal("0")) - (installment.fee_paid or Decimal("0")) )
+    penalty_remaining = money((installment.penalty_due or Decimal("0")) - (installment.penalty_paid or Decimal("0")) )
+    if principal_remaining <= 0 and interest_remaining <= 0 and fee_remaining <= 0 and penalty_remaining <= 0:
+        installment.status = "paid"
+        installment.paid_at = installment.paid_at or datetime.now(timezone.utc)
+    elif installment.principal_paid or installment.interest_paid or installment.fee_paid or installment.penalty_paid:
+        installment.status = "overdue" if date.fromisoformat(installment.due_date) < as_of else "partially_paid"
+    elif date.fromisoformat(installment.due_date) < as_of:
+        installment.status = "overdue"
+    elif date.fromisoformat(installment.due_date) == as_of:
+        installment.status = "due_today"
+    else:
+        installment.status = "upcoming"
+
+
+def _confirm_repayment(db: Session, repayment: Repayment, user: User) -> None:
+    if repayment.status in {"confirmed", "posted"} and repayment.verified_at:
+        return
+    loan = db.get(Loan, repayment.loan_id)
+    if not loan:
+        raise HTTPException(status_code=404, detail="Loan not found")
+    amount = money(repayment.amount)
+    remaining = amount
+    interest_allocated = Decimal("0")
+    principal_allocated = Decimal("0")
+    fee_allocated = Decimal("0")
+    penalty_allocated = Decimal("0")
+    installments = list(db.scalars(select(LoanInstallment).where(LoanInstallment.loan_id == loan.id).order_by(LoanInstallment.installment_number)))
+    for installment in installments:
+        if remaining <= 0:
+            break
+        # Preserve the existing Atbridge allocation order: interest first,
+        # then principal. Fees and penalties are only allocated when recorded
+        # on an installment by an authorised policy workflow.
+        interest_part = min(remaining, money(installment.interest_due - installment.interest_paid))
+        installment.interest_paid = money(installment.interest_paid + interest_part)
+        remaining = money(remaining - interest_part)
+        principal_part = min(remaining, money(installment.principal_due - installment.principal_paid))
+        installment.principal_paid = money(installment.principal_paid + principal_part)
+        remaining = money(remaining - principal_part)
+        fee_part = min(remaining, money((installment.fee_due or 0) - (installment.fee_paid or 0)))
+        installment.fee_paid = money((installment.fee_paid or 0) + fee_part)
+        remaining = money(remaining - fee_part)
+        penalty_part = min(remaining, money((installment.penalty_due or 0) - (installment.penalty_paid or 0)))
+        installment.penalty_paid = money((installment.penalty_paid or 0) + penalty_part)
+        remaining = money(remaining - penalty_part)
+        interest_allocated += interest_part
+        principal_allocated += principal_part
+        fee_allocated += fee_part
+        penalty_allocated += penalty_part
+        if any((interest_part, principal_part, fee_part, penalty_part)):
+            db.add(RepaymentAllocation(repayment_id=repayment.id, installment_id=installment.id, principal_amount=principal_part, interest_amount=interest_part, fee_amount=fee_part, penalty_amount=penalty_part))
+        _refresh_installment_status(installment)
+    unallocated = money(remaining)
+    repayment.interest_allocated = money(interest_allocated)
+    repayment.principal_allocated = money(principal_allocated)
+    repayment.fee_allocated = money(fee_allocated)
+    repayment.penalty_allocated = money(penalty_allocated)
+    repayment.unallocated_amount = unallocated
+    loan.interest_outstanding = money(max(Decimal("0"), loan.interest_outstanding - interest_allocated))
+    loan.principal_outstanding = money(max(Decimal("0"), loan.principal_outstanding - principal_allocated))
+    if unallocated > 0:
+        db.add(UnappliedCredit(customer_id=loan.customer_id, loan_id=loan.id, repayment_id=repayment.id, amount=unallocated))
+    if loan.principal_outstanding == 0 and loan.interest_outstanding == 0:
+        loan.status = "settled"
+    repayment.status = "confirmed"
+    repayment.verification_status = "confirmed"
+    repayment.verified_by_id = user.id
+    repayment.verified_at = repayment.verified_at or datetime.now(timezone.utc)
+    repayment.receipt_reference = repayment.receipt_reference or f"RCT-{secrets.token_hex(6).upper()}"
+    accounts = ledger_accounts(db)
+    lines = [(accounts["cash"], amount, Decimal("0"), loan.id)]
+    if principal_allocated:
+        lines.append((accounts["loan_receivable"], Decimal("0"), principal_allocated, loan.id))
+    if interest_allocated:
+        lines.append((accounts["interest_income"], Decimal("0"), interest_allocated, loan.id))
+    if fee_allocated:
+        lines.append((accounts["fee_income"], Decimal("0"), fee_allocated, loan.id))
+    if penalty_allocated:
+        lines.append((accounts["penalty_income"], Decimal("0"), penalty_allocated, loan.id))
+    if unallocated:
+        lines.append((accounts["unapplied_credit"], Decimal("0"), unallocated, loan.id))
+    post_balanced_entry(db, source_type="repayment", source_id=str(repayment.id), description=f"Repayment {repayment.reference}", actor_id=user.id, lines=lines)
+    audit(db, user.id, "loan.repayment.posted", "repayment", str(repayment.id), f"{repayment.payment_method} payment posted")
+
+
+def _repayment_out(repayment: Repayment) -> RepaymentOut:
+    return RepaymentOut.model_validate(repayment)
 
 
 @app.post("/api/v1/loans/{loan_id}/repayments", response_model=RepaymentOut, status_code=201)
 def record_repayment(loan_id: int, payload: RepaymentIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
     loan = db.get(Loan, loan_id)
-    if not loan:
-        raise HTTPException(status_code=404, detail="Loan not found")
-    if user.role == "customer" and loan.customer_id != user.id:
+    if not loan or (user.role == "customer" and loan.customer_id != user.id):
         raise HTTPException(status_code=404, detail="Loan not found")
     if user.role != "customer" and user.role not in {"super_admin", "administrator", "accountant", "collection_agent"}:
         raise HTTPException(status_code=403, detail="Insufficient permission")
     duplicate = db.scalar(select(Repayment).where(Repayment.idempotency_key == payload.idempotency_key))
     if duplicate:
         return duplicate
-    outstanding = money(loan.principal_outstanding + loan.interest_outstanding)
-    if payload.amount > outstanding:
-        raise HTTPException(status_code=422, detail="Repayment exceeds the outstanding balance")
-    interest_allocated = min(money(payload.amount), money(loan.interest_outstanding))
-    principal_allocated = money(payload.amount - interest_allocated)
-    repayment = Repayment(loan_id=loan.id, reference=f"RCP-{secrets.token_hex(6).upper()}", idempotency_key=payload.idempotency_key, amount=money(payload.amount), interest_allocated=interest_allocated, principal_allocated=principal_allocated, recorded_by_id=user.id)
+    repayment = Repayment(loan_id=loan.id, reference=f"RCP-{secrets.token_hex(6).upper()}", idempotency_key=payload.idempotency_key, amount=money(payload.amount), payment_method=payload.payment_method, payment_date=payload.payment_date or date.today().isoformat(), transaction_reference=payload.transaction_reference, narration=payload.narration, branch=payload.branch, collection_agent_id=payload.collection_agent_id, recorded_by_id=user.id, status="confirmed", verification_status="confirmed")
     db.add(repayment)
-    loan.interest_outstanding = money(loan.interest_outstanding - interest_allocated)
-    loan.principal_outstanding = money(loan.principal_outstanding - principal_allocated)
-    remaining_interest, remaining_principal = interest_allocated, principal_allocated
-    for installment in db.scalars(select(LoanInstallment).where(LoanInstallment.loan_id == loan.id).order_by(LoanInstallment.installment_number)):
-        interest_due = money(installment.interest_due - installment.interest_paid)
-        interest_part = min(remaining_interest, interest_due)
-        installment.interest_paid = money(installment.interest_paid + interest_part)
-        remaining_interest -= interest_part
-        principal_due = money(installment.principal_due - installment.principal_paid)
-        principal_part = min(remaining_principal, principal_due)
-        installment.principal_paid = money(installment.principal_paid + principal_part)
-        remaining_principal -= principal_part
-        if installment.principal_paid >= installment.principal_due and installment.interest_paid >= installment.interest_due:
-            installment.status = "paid"
-    if loan.principal_outstanding == 0 and loan.interest_outstanding == 0:
-        loan.status = "settled"
-    accounts = ledger_accounts(db)
-    post_balanced_entry(db, source_type="repayment", source_id=str(repayment.id), description=f"Repayment {repayment.reference}", actor_id=user.id, lines=[(accounts["cash"], payload.amount, Decimal("0"), loan.id), (accounts["loan_receivable"], Decimal("0"), principal_allocated, loan.id), (accounts["interest_income"], Decimal("0"), interest_allocated, loan.id)])
-    audit(db, user.id, "loan.repayment.recorded", "repayment", str(repayment.id))
+    db.flush()
+    _confirm_repayment(db, repayment, user)
     db.commit()
     db.refresh(repayment)
     return repayment
+
+
+@app.get("/api/v1/admin/repayments/dashboard", response_model=RepaymentDashboardOut)
+def repayment_dashboard(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_permission(db, user, "repayments.view")
+    today = date.today()
+    week_end = today + timedelta(days=6)
+    month_end = date(today.year + (today.month == 12), 1 if today.month == 12 else today.month + 1, 1)
+    loans = list(db.scalars(select(Loan).where(Loan.status != "settled")).all())
+    expected_today = expected_week = expected_month = overdue_amount = Decimal("0")
+    partial_count = 0
+    for loan in loans:
+        for installment in loan.installments:
+            _refresh_installment_status(installment, today)
+            remaining = money(installment.principal_due + installment.interest_due + (installment.fee_due or 0) + (installment.penalty_due or 0) - installment.principal_paid - installment.interest_paid - (installment.fee_paid or 0) - (installment.penalty_paid or 0))
+            due = date.fromisoformat(installment.due_date)
+            if due == today: expected_today += remaining
+            if today <= due <= week_end: expected_week += remaining
+            if today <= due < month_end: expected_month += remaining
+            if due < today and remaining > 0: overdue_amount += remaining
+            if installment.status == "partially_paid": partial_count += 1
+    confirmed_today = Decimal("0")
+    for payment in db.scalars(select(Repayment).where(Repayment.status.in_(("confirmed", "posted")))):
+        received_date = date.fromisoformat(payment.payment_date) if payment.payment_date else payment.received_at.date()
+        if received_date == today:
+            confirmed_today += payment.amount
+    total_received = db.scalar(select(func.coalesce(func.sum(Repayment.amount), 0)).where(Repayment.status.in_(("confirmed", "posted")))) or Decimal("0")
+    pending = db.scalar(select(func.count(Repayment.id)).where(Repayment.status == "pending_verification")) or 0
+    repayment_rows = []
+    rows = db.execute(select(Repayment, Loan, User).join(Loan, Loan.id == Repayment.loan_id).join(User, User.id == Loan.customer_id).order_by(Repayment.received_at.desc()).limit(100)).all()
+    for repayment, loan, customer in rows:
+        profile = db.scalar(select(CustomerProfile).where(CustomerProfile.user_id == customer.id))
+        product = db.get(LoanProduct, loan.product_id)
+        repayment_rows.append(RepaymentDashboardRowOut(**_repayment_out(repayment).model_dump(), customer_name=f"{customer.first_name} {customer.last_name}".strip(), customer_reference=profile.customer_reference if profile else None, loan_reference=loan.reference, product_name=product.name if product else "Loan"))
+    return RepaymentDashboardOut(expected_today=money(expected_today), confirmed_today=money(confirmed_today), shortfall_today=money(max(Decimal("0"), expected_today - confirmed_today)), expected_week=money(expected_week), expected_month=money(expected_month), total_received=money(total_received), principal_outstanding=money(sum((loan.principal_outstanding for loan in loans), Decimal("0"))), interest_outstanding=money(sum((loan.interest_outstanding for loan in loans), Decimal("0"))), portfolio_outstanding=money(sum((loan.principal_outstanding + loan.interest_outstanding for loan in loans), Decimal("0"))), overdue_amount=money(overdue_amount), pending_verification=pending, partial_installments=partial_count, unremitted_collections=Decimal("0"), repayments=repayment_rows)
+
+
+@app.get("/api/v1/admin/repayments/loans/search", response_model=list[RepaymentLoanSearchOut])
+def search_repayment_loans(q: str = "", user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_permission(db, user, "repayments.view")
+    query = q.strip().lower()
+    result = []
+    for loan in db.scalars(select(Loan).where(Loan.status.in_(("active", "overdue"))).order_by(Loan.disbursed_at.desc()).limit(500)):
+        customer = db.get(User, loan.customer_id)
+        profile = db.scalar(select(CustomerProfile).where(CustomerProfile.user_id == loan.customer_id))
+        product = db.get(LoanProduct, loan.product_id)
+        haystack = " ".join([loan.reference, customer.email if customer else "", customer.phone if customer else "", f"{customer.first_name} {customer.last_name}" if customer else "", profile.customer_reference if profile and profile.customer_reference else "", product.name if product else ""]).lower()
+        if query and query not in haystack: continue
+        due_rows = []
+        overdue = Decimal("0")
+        for installment in loan.installments:
+            _refresh_installment_status(installment)
+            remaining = money(installment.principal_due + installment.interest_due + (installment.fee_due or 0) + (installment.penalty_due or 0) - installment.principal_paid - installment.interest_paid - (installment.fee_paid or 0) - (installment.penalty_paid or 0))
+            if remaining > 0: due_rows.append((date.fromisoformat(installment.due_date), remaining))
+            if date.fromisoformat(installment.due_date) < date.today(): overdue += remaining
+        next_due = min(due_rows, default=(None, Decimal("0")), key=lambda item: item[0] or date.max)
+        result.append(RepaymentLoanSearchOut(loan_id=loan.id, loan_reference=loan.reference, customer_id=loan.customer_id, customer_name=f"{customer.first_name} {customer.last_name}".strip() if customer else "Customer", customer_reference=profile.customer_reference if profile else None, product_name=product.name if product else "Loan", status=loan.status, principal=loan.principal, total_repayable=loan.total_repayable, principal_outstanding=loan.principal_outstanding, interest_outstanding=loan.interest_outstanding, outstanding_balance=money(loan.principal_outstanding + loan.interest_outstanding), next_repayment_date=next_due[0].isoformat() if next_due[0] else None, next_repayment_amount=next_due[1], overdue_amount=money(overdue)))
+        if len(result) >= 25: break
+    return result
+
+
+@app.post("/api/v1/admin/repayments", response_model=RepaymentOut, status_code=201)
+def admin_record_repayment(payload: RepaymentRecordIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, user = auth
+    ensure_permission(db, user, "repayments.record")
+    loan = db.get(Loan, payload.loan_id)
+    if not loan or loan.status not in {"active", "overdue"}:
+        raise HTTPException(status_code=404, detail="Active loan not found")
+    duplicate = db.scalar(select(Repayment).where(Repayment.idempotency_key == payload.idempotency_key))
+    if duplicate: return duplicate
+    pending = payload.payment_method in {"bank_transfer", "pos", "agent_collection", "salary_deduction", "cheque", "online_payment"}
+    repayment = Repayment(loan_id=loan.id, reference=f"RCP-{secrets.token_hex(6).upper()}", idempotency_key=payload.idempotency_key, amount=money(payload.amount), payment_method=payload.payment_method, payment_date=payload.payment_date, transaction_reference=payload.transaction_reference, narration=payload.narration, branch=payload.branch, collection_agent_id=payload.collection_agent_id, recorded_by_id=user.id, status="pending_verification" if pending else "confirmed", verification_status="pending" if pending else "confirmed")
+    db.add(repayment)
+    db.flush()
+    if pending:
+        audit(db, user.id, "loan.repayment.submitted", "repayment", str(repayment.id), "Awaiting payment verification")
+    else:
+        _confirm_repayment(db, repayment, user)
+    db.commit()
+    db.refresh(repayment)
+    return repayment
+
+
+@app.post("/api/v1/admin/repayments/{repayment_id}/verify", response_model=RepaymentOut)
+def verify_repayment(repayment_id: int, payload: RepaymentVerificationIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, user = auth
+    ensure_permission(db, user, "repayments.verify")
+    repayment = db.get(Repayment, repayment_id)
+    if not repayment: raise HTTPException(status_code=404, detail="Repayment not found")
+    if repayment.status != "pending_verification": raise HTTPException(status_code=409, detail="Only pending repayments can be verified")
+    if payload.action == "reject":
+        repayment.status = "rejected"; repayment.verification_status = "rejected"; repayment.rejection_reason = payload.reason or "Payment could not be verified"; repayment.verified_by_id = user.id; repayment.verified_at = datetime.now(timezone.utc); audit(db, user.id, "loan.repayment.rejected", "repayment", str(repayment.id), repayment.rejection_reason)
+    else:
+        _confirm_repayment(db, repayment, user)
+    db.commit(); db.refresh(repayment); return repayment
+
+
+@app.post("/api/v1/admin/repayments/{repayment_id}/reverse", response_model=RepaymentOut)
+def reverse_repayment(repayment_id: int, payload: RepaymentReversalIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, user = auth
+    ensure_permission(db, user, "repayments.reverse")
+    repayment = db.get(Repayment, repayment_id)
+    if not repayment or repayment.status not in {"confirmed", "posted"}: raise HTTPException(status_code=404, detail="Posted repayment not found")
+    if repayment.reversed_at: raise HTTPException(status_code=409, detail="Repayment has already been reversed")
+    loan = db.get(Loan, repayment.loan_id)
+    allocations = list(db.scalars(select(RepaymentAllocation).where(RepaymentAllocation.repayment_id == repayment.id)))
+    for allocation in allocations:
+        installment = db.get(LoanInstallment, allocation.installment_id) if allocation.installment_id else None
+        if installment:
+            installment.principal_paid = money(max(Decimal("0"), installment.principal_paid - allocation.principal_amount)); installment.interest_paid = money(max(Decimal("0"), installment.interest_paid - allocation.interest_amount)); installment.fee_paid = money(max(Decimal("0"), (installment.fee_paid or 0) - allocation.fee_amount)); installment.penalty_paid = money(max(Decimal("0"), (installment.penalty_paid or 0) - allocation.penalty_amount)); _refresh_installment_status(installment)
+    if loan:
+        loan.principal_outstanding = money(loan.principal_outstanding + repayment.principal_allocated); loan.interest_outstanding = money(loan.interest_outstanding + repayment.interest_allocated); loan.status = "active"
+    unapplied = list(db.scalars(select(UnappliedCredit).where(UnappliedCredit.repayment_id == repayment.id, UnappliedCredit.status == "available")))
+    for credit in unapplied:
+        credit.status = "reversed"
+    accounts = ledger_accounts(db)
+    reversal_lines = []
+    if repayment.principal_allocated:
+        reversal_lines.append((accounts["loan_receivable"], repayment.principal_allocated, Decimal("0"), loan.id if loan else None))
+    if repayment.interest_allocated:
+        reversal_lines.append((accounts["interest_income"], repayment.interest_allocated, Decimal("0"), loan.id if loan else None))
+    if repayment.fee_allocated:
+        reversal_lines.append((accounts["fee_income"], repayment.fee_allocated, Decimal("0"), loan.id if loan else None))
+    if repayment.penalty_allocated:
+        reversal_lines.append((accounts["penalty_income"], repayment.penalty_allocated, Decimal("0"), loan.id if loan else None))
+    if repayment.unallocated_amount:
+        reversal_lines.append((accounts["unapplied_credit"], repayment.unallocated_amount, Decimal("0"), loan.id if loan else None))
+    reversal_lines.append((accounts["cash"], Decimal("0"), repayment.amount, loan.id if loan else None))
+    post_balanced_entry(db, source_type="repayment_reversal", source_id=str(repayment.id), description=f"Reversal of repayment {repayment.reference}", actor_id=user.id, lines=reversal_lines)
+    repayment.status = "reversed"; repayment.verification_status = "reversed"; repayment.reversed_at = datetime.now(timezone.utc); repayment.reversal_reason = payload.reason
+    audit(db, user.id, "loan.repayment.reversed", "repayment", str(repayment.id), payload.reason)
+    db.commit(); db.refresh(repayment); return repayment
+
+
+@app.get("/api/v1/admin/loans/{loan_id}/repayment-details", response_model=RepaymentDetailOut)
+def repayment_details(loan_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_permission(db, user, "repayments.view")
+    loan = db.get(Loan, loan_id)
+    if not loan: raise HTTPException(status_code=404, detail="Loan not found")
+    customer = db.get(User, loan.customer_id); profile = db.scalar(select(CustomerProfile).where(CustomerProfile.user_id == loan.customer_id)); product = db.get(LoanProduct, loan.product_id)
+    for installment in loan.installments: _refresh_installment_status(installment)
+    repayments = list(db.scalars(select(Repayment).where(Repayment.loan_id == loan.id).order_by(Repayment.received_at.desc())))
+    allocations = list(db.scalars(select(RepaymentAllocation).join(Repayment, Repayment.id == RepaymentAllocation.repayment_id).where(Repayment.loan_id == loan.id).order_by(RepaymentAllocation.created_at.desc())))
+    allocation_out = [RepaymentAllocationOut(installment_id=item.installment_id, installment_number=db.get(LoanInstallment, item.installment_id).installment_number if item.installment_id else None, principal_amount=item.principal_amount, interest_amount=item.interest_amount, fee_amount=item.fee_amount, penalty_amount=item.penalty_amount) for item in allocations]
+    credit = db.scalar(select(func.coalesce(func.sum(UnappliedCredit.amount - UnappliedCredit.amount_applied), 0)).where(UnappliedCredit.loan_id == loan.id, UnappliedCredit.status == "available")) or Decimal("0")
+    overdue = sum((money(i.principal_due + i.interest_due + (i.fee_due or 0) + (i.penalty_due or 0) - i.principal_paid - i.interest_paid - (i.fee_paid or 0) - (i.penalty_paid or 0)) for i in loan.installments if date.fromisoformat(i.due_date) < date.today()), Decimal("0"))
+    return RepaymentDetailOut(loan=LoanOut.model_validate(loan), customer={"id": customer.id if customer else loan.customer_id, "name": f"{customer.first_name} {customer.last_name}".strip() if customer else "Customer", "email": customer.email if customer else None, "phone": customer.phone if customer else None, "reference": profile.customer_reference if profile else None}, product={"id": product.id if product else loan.product_id, "name": product.name if product else "Loan"}, repayments=[_repayment_out(item) for item in repayments], allocations=allocation_out, unapplied_credit=money(credit), overdue_amount=money(overdue))
+
+
+@app.get("/api/v1/admin/repayments/{repayment_id}/receipt")
+def repayment_receipt(repayment_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_permission(db, user, "repayments.view")
+    repayment = db.get(Repayment, repayment_id)
+    if not repayment or repayment.status not in {"confirmed", "posted"}: raise HTTPException(status_code=404, detail="Confirmed receipt not found")
+    loan = db.get(Loan, repayment.loan_id); customer = db.get(User, loan.customer_id) if loan else None; product = db.get(LoanProduct, loan.product_id) if loan else None
+    import pymupdf as fitz
+    document = fitz.open(); page = document.new_page(width=595, height=842)
+    lines = ["ATBRIDGE LOAN", "REPAYMENT RECEIPT", "", f"Receipt reference: {repayment.receipt_reference or repayment.reference}", f"Payment reference: {repayment.transaction_reference or repayment.reference}", f"Customer: {f'{customer.first_name} {customer.last_name}'.strip() if customer else 'Customer'}", f"Loan: {loan.reference if loan else repayment.loan_id}", f"Product: {product.name if product else 'Loan'}", f"Payment date: {repayment.payment_date}", f"Amount received: NGN {repayment.amount:,.2f}", f"Payment method: {repayment.payment_method.replace('_', ' ').title()}", f"Principal allocation: NGN {repayment.principal_allocated:,.2f}", f"Interest allocation: NGN {repayment.interest_allocated:,.2f}", f"Outstanding balance: NGN {(loan.principal_outstanding + loan.interest_outstanding) if loan else 0:,.2f}", "", "This receipt is issued for a confirmed repayment posting."]
+    page.insert_textbox((55, 55, 540, 780), "\n".join(lines), fontsize=11, fontname="helv", lineheight=1.35)
+    return Response(content=document.tobytes(), media_type="application/pdf", headers={"Content-Disposition": f"attachment; filename=Atbridge-Receipt-{repayment.reference}.pdf"})
+
+
+@app.get("/api/v1/loans/{loan_id}/repayments/{repayment_id}/receipt")
+def customer_repayment_receipt(loan_id: int, repayment_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    loan = db.get(Loan, loan_id)
+    repayment = db.get(Repayment, repayment_id)
+    if not loan or not repayment or repayment.loan_id != loan.id or (user.role == "customer" and loan.customer_id != user.id):
+        raise HTTPException(status_code=404, detail="Repayment receipt not found")
+    if user.role != "customer" and user.role not in {"super_admin", "administrator", "accountant", "collection_agent", "management", "recovery_officer"}:
+        raise HTTPException(status_code=403, detail="Insufficient permission")
+    if repayment.status not in {"confirmed", "posted"}:
+        raise HTTPException(status_code=404, detail="A receipt is available only after payment verification")
+    customer = db.get(User, loan.customer_id); product = db.get(LoanProduct, loan.product_id)
+    import pymupdf as fitz
+    document = fitz.open(); page = document.new_page(width=595, height=842)
+    lines = ["ATBRIDGE LOAN", "REPAYMENT RECEIPT", "", f"Receipt reference: {repayment.receipt_reference or repayment.reference}", f"Payment reference: {repayment.transaction_reference or repayment.reference}", f"Customer: {f'{customer.first_name} {customer.last_name}'.strip() if customer else 'Customer'}", f"Loan: {loan.reference}", f"Product: {product.name if product else 'Loan'}", f"Payment date: {repayment.payment_date}", f"Amount received: NGN {repayment.amount:,.2f}", f"Principal allocation: NGN {repayment.principal_allocated:,.2f}", f"Interest allocation: NGN {repayment.interest_allocated:,.2f}", f"Outstanding balance: NGN {(loan.principal_outstanding + loan.interest_outstanding):,.2f}", "", "This receipt is issued for a confirmed repayment posting."]
+    page.insert_textbox((55, 55, 540, 780), "\n".join(lines), fontsize=11, fontname="helv", lineheight=1.35)
+    return Response(content=document.tobytes(), media_type="application/pdf", headers={"Content-Disposition": f"attachment; filename=Atbridge-Receipt-{repayment.reference}.pdf"})
+
+
+_BULK_PAYMENT_METHODS = {"cash", "bank_transfer", "pos", "agent_collection", "salary_deduction", "cheque", "online_payment", "other"}
+
+
+def _xlsx_rows(content: bytes) -> list[list[str]]:
+    """Read the simple tabular XLSX files produced by the supplied template without a new runtime dependency."""
+    with zipfile.ZipFile(io.BytesIO(content)) as workbook:
+        shared: list[str] = []
+        if "xl/sharedStrings.xml" in workbook.namelist():
+            root = ET.fromstring(workbook.read("xl/sharedStrings.xml"))
+            shared = ["".join(item.itertext()) for item in root.findall(".//{*}si")]
+        sheet_name = "xl/worksheets/sheet1.xml"
+        if sheet_name not in workbook.namelist():
+            raise HTTPException(status_code=422, detail="The Excel workbook does not contain a first worksheet")
+        root = ET.fromstring(workbook.read(sheet_name))
+        result: list[list[str]] = []
+        for row in root.findall(".//{*}sheetData/{*}row"):
+            values: list[str] = []
+            expected_column = 0
+            for cell in row.findall("{*}c"):
+                ref = cell.attrib.get("r", "A1")
+                letters = "".join(character for character in ref if character.isalpha())
+                column = 0
+                for character in letters:
+                    column = column * 26 + ord(character.upper()) - 64
+                column -= 1
+                while len(values) < column:
+                    values.append("")
+                cell_value = cell.find("{*}v")
+                value = cell_value.text if cell_value is not None and cell_value.text is not None else ""
+                if cell.attrib.get("t") == "s" and value.isdigit() and int(value) < len(shared):
+                    value = shared[int(value)]
+                values.append(value)
+                expected_column = column + 1
+            if values:
+                result.append(values)
+        return result
+
+
+def _bulk_rows(content: bytes, filename: str) -> list[dict[str, str]]:
+    if filename.lower().endswith(".xlsx"):
+        rows = _xlsx_rows(content)
+    else:
+        try:
+            decoded = content.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise HTTPException(status_code=422, detail="CSV files must be UTF-8 encoded") from exc
+        rows = [list(item) for item in csv.reader(io.StringIO(decoded))]
+    if not rows or not rows[0]:
+        raise HTTPException(status_code=422, detail="The upload is empty")
+    aliases = {
+        "customer reference": "customer_reference", "customer_reference": "customer_reference", "customer ref": "customer_reference",
+        "customer name": "customer_name", "loan reference": "loan_reference", "loan_reference": "loan_reference", "loan ref": "loan_reference",
+        "payment amount": "amount", "amount": "amount", "payment date": "payment_date", "payment method": "payment_method",
+        "transaction reference": "transaction_reference", "employer reference": "employer_reference", "agent reference": "agent_reference",
+        "branch reference": "branch", "branch": "branch", "narration": "narration",
+    }
+    headers = [aliases.get(str(value).strip().lower().replace("-", " "), str(value).strip().lower().replace(" ", "_")) for value in rows[0]]
+    if "loan_reference" not in headers or "amount" not in headers:
+        raise HTTPException(status_code=422, detail="The file must contain Loan Reference and Payment Amount columns")
+    result = []
+    for values in rows[1:]:
+        result.append({header: (values[index].strip() if index < len(values) and values[index] is not None else "") for index, header in enumerate(headers)})
+    return result
+
+
+def _validate_bulk_rows(db: Session, rows: list[dict[str, str]]) -> tuple[list[dict], list[dict]]:
+    validated: list[dict] = []
+    errors: list[dict] = []
+    seen_references: set[str] = set()
+    for row_number, raw in enumerate(rows, start=2):
+        loan_reference = raw.get("loan_reference", "").strip()
+        transaction_reference = raw.get("transaction_reference", "").strip() or None
+        errors_for_row: list[str] = []
+        try:
+            amount = money(Decimal(raw.get("amount", "0").replace(",", "")))
+            if amount <= 0:
+                errors_for_row.append("Payment amount must be greater than zero")
+        except Exception:
+            amount = Decimal("0")
+            errors_for_row.append("Payment amount is not a valid number")
+        try:
+            payment_date = date.fromisoformat(raw.get("payment_date", "").strip() or date.today().isoformat()).isoformat()
+        except ValueError:
+            payment_date = date.today().isoformat()
+            errors_for_row.append("Payment date must be an ISO date (YYYY-MM-DD)")
+        method = (raw.get("payment_method", "bank_transfer").strip().lower() or "bank_transfer").replace(" ", "_")
+        if method not in _BULK_PAYMENT_METHODS:
+            errors_for_row.append(f"Unsupported payment method: {method}")
+        loan = db.scalar(select(Loan).where(Loan.reference == loan_reference)) if loan_reference else None
+        customer = db.get(User, loan.customer_id) if loan else None
+        profile = db.scalar(select(CustomerProfile).where(CustomerProfile.customer_id == customer.id)) if False else (db.scalar(select(CustomerProfile).where(CustomerProfile.user_id == customer.id)) if customer else None)
+        if not loan:
+            errors_for_row.append("Loan reference was not found")
+        elif loan.status not in {"active", "overdue"}:
+            errors_for_row.append("Only active loans can receive bulk repayments")
+        customer_reference = raw.get("customer_reference", "").strip() or None
+        if customer_reference and (not profile or profile.customer_reference != customer_reference):
+            errors_for_row.append("Customer reference does not match the loan owner")
+        duplicate = False
+        if transaction_reference:
+            duplicate = transaction_reference in seen_references or bool(db.scalar(select(Repayment.id).where(Repayment.transaction_reference == transaction_reference)))
+            if duplicate:
+                errors_for_row.append("Transaction reference already exists in this file or ledger")
+            seen_references.add(transaction_reference)
+        item = {**raw, "row_number": row_number, "loan_id": loan.id if loan else None, "customer_id": customer.id if customer else None, "amount": amount, "payment_date": payment_date, "payment_method": method, "transaction_reference": transaction_reference, "status": "invalid" if errors_for_row else "valid", "error_message": "; ".join(errors_for_row) or None}
+        validated.append(item)
+        if errors_for_row:
+            errors.append({"row_number": row_number, "loan_reference": loan_reference, "message": "; ".join(errors_for_row)})
+    return validated, errors
+
+
+def _bulk_summary(rows: list[dict]) -> dict:
+    valid = [row for row in rows if row["status"] == "valid"]
+    invalid = [row for row in rows if row["status"] != "valid"]
+    return {"total_rows": len(rows), "valid_rows": len(valid), "invalid_rows": len(invalid), "duplicate_rows": sum("already exists" in (row.get("error_message") or "") for row in invalid), "total_amount": str(money(sum((row["amount"] for row in rows), Decimal("0")))), "valid_amount": str(money(sum((row["amount"] for row in valid), Decimal("0")))), "errors": [{"row_number": row["row_number"], "loan_reference": row.get("loan_reference", ""), "message": row.get("error_message", "")} for row in invalid]}
+
+
+@app.get("/api/v1/admin/repayments/import-template")
+def repayment_import_template(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_permission(db, user, "repayments.import")
+    columns = ["Customer Reference", "Customer Name", "Loan Reference", "Payment Amount", "Payment Date", "Payment Method", "Transaction Reference", "Employer Reference", "Agent Reference", "Branch Reference", "Narration"]
+    content = io.StringIO()
+    writer = csv.writer(content)
+    writer.writerow(columns)
+    writer.writerow(["ATB-CUS-000001", "Example Customer", "ATL-000001", "50000.00", date.today().isoformat(), "bank_transfer", "BANK-REFERENCE-001", "EMP-001", "AGENT-001", "LAGOS", "Monthly repayment"])
+    return Response(content=content.getvalue(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=atbridge-repayment-import-template.csv"})
+
+
+@app.post("/api/v1/admin/repayments/imports/preview")
+async def preview_repayment_import(file: UploadFile = File(...), auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, user = auth
+    ensure_permission(db, user, "repayments.import")
+    content = await file.read()
+    rows = _bulk_rows(content, file.filename or "repayments.csv")
+    validated, _ = _validate_bulk_rows(db, rows)
+    return {"filename": file.filename, **_bulk_summary(validated), "rows": [{"row_number": row["row_number"], "loan_reference": row.get("loan_reference"), "amount": str(row["amount"]), "status": row["status"], "error_message": row.get("error_message")} for row in validated]}
+
+
+@app.post("/api/v1/admin/repayments/imports", status_code=201)
+async def create_repayment_import(file: UploadFile = File(...), branch: str | None = Form(default=None), auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, user = auth
+    ensure_permission(db, user, "repayments.import")
+    filename = file.filename or "repayments.csv"
+    content = await file.read()
+    validated, _ = _validate_bulk_rows(db, _bulk_rows(content, filename))
+    summary = _bulk_summary(validated)
+    batch = RepaymentImport(reference=f"IMP-{secrets.token_hex(5).upper()}", filename=filename, file_type="xlsx" if filename.lower().endswith(".xlsx") else "csv", branch=branch, status="validated" if summary["valid_rows"] else "failed", total_rows=summary["total_rows"], valid_rows=summary["valid_rows"], invalid_rows=summary["invalid_rows"], duplicate_rows=summary["duplicate_rows"], total_amount=Decimal(summary["total_amount"]), valid_amount=Decimal(summary["valid_amount"]), error_report_json=json.dumps(summary["errors"]), created_by_id=user.id)
+    db.add(batch)
+    db.flush()
+    for row in validated:
+        db.add(RepaymentImportRow(import_id=batch.id, row_number=row["row_number"], customer_reference=row.get("customer_reference"), loan_reference=row.get("loan_reference", ""), loan_id=row.get("loan_id"), customer_id=row.get("customer_id"), amount=row["amount"], payment_date=row["payment_date"], payment_method=row["payment_method"], transaction_reference=row.get("transaction_reference"), employer_reference=row.get("employer_reference"), agent_reference=row.get("agent_reference"), branch=row.get("branch") or branch, narration=row.get("narration", ""), status=row["status"], error_message=row.get("error_message")))
+    audit(db, user.id, "repayment.bulk_import.created", "repayment_import", str(batch.id), f"{filename}: {summary['valid_rows']} valid, {summary['invalid_rows']} invalid")
+    db.commit()
+    return {"id": batch.id, "reference": batch.reference, "filename": batch.filename, "status": batch.status, **summary}
+
+
+def _repayment_import_out(db: Session, batch: RepaymentImport) -> dict:
+    creator = db.get(User, batch.created_by_id)
+    return {"id": batch.id, "reference": batch.reference, "filename": batch.filename, "file_type": batch.file_type, "branch": batch.branch, "status": batch.status, "total_rows": batch.total_rows, "valid_rows": batch.valid_rows, "invalid_rows": batch.invalid_rows, "duplicate_rows": batch.duplicate_rows, "posted_rows": batch.posted_rows, "total_amount": str(money(batch.total_amount)), "valid_amount": str(money(batch.valid_amount)), "uploaded_by": f"{creator.first_name} {creator.last_name}".strip() if creator else "Unknown", "created_at": batch.created_at.isoformat(), "errors": json.loads(batch.error_report_json or "[]")}
+
+
+@app.get("/api/v1/admin/repayments/imports")
+def list_repayment_imports(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_permission(db, user, "repayments.import")
+    return [_repayment_import_out(db, item) for item in db.scalars(select(RepaymentImport).order_by(RepaymentImport.created_at.desc()).limit(100))]
+
+
+@app.get("/api/v1/admin/repayments/imports/{import_id}")
+def repayment_import_detail(import_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_permission(db, user, "repayments.import")
+    batch = db.get(RepaymentImport, import_id)
+    if not batch:
+        raise HTTPException(status_code=404, detail="Import batch not found")
+    output = _repayment_import_out(db, batch)
+    output["rows"] = [{"row_number": row.row_number, "loan_reference": row.loan_reference, "amount": str(money(row.amount)), "payment_method": row.payment_method, "transaction_reference": row.transaction_reference, "status": row.status, "error_message": row.error_message, "repayment_id": row.repayment_id} for row in db.scalars(select(RepaymentImportRow).where(RepaymentImportRow.import_id == batch.id).order_by(RepaymentImportRow.row_number))]
+    return output
+
+
+@app.post("/api/v1/admin/repayments/imports/{import_id}/post")
+def post_repayment_import(import_id: int, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, user = auth
+    ensure_permission(db, user, "repayments.confirm_import")
+    batch = db.get(RepaymentImport, import_id)
+    if not batch:
+        raise HTTPException(status_code=404, detail="Import batch not found")
+    if batch.status in {"processing", "completed"}:
+        raise HTTPException(status_code=409, detail="This import has already been processed")
+    rows = list(db.scalars(select(RepaymentImportRow).where(RepaymentImportRow.import_id == batch.id, RepaymentImportRow.status == "valid", RepaymentImportRow.repayment_id.is_(None))))
+    for row in rows:
+        if row.transaction_reference and db.scalar(select(Repayment.id).where(Repayment.transaction_reference == row.transaction_reference)):
+            row.status = "duplicate"
+            row.error_message = "Transaction reference already exists"
+            continue
+        repayment = Repayment(loan_id=row.loan_id, reference=f"RCP-{secrets.token_hex(6).upper()}", idempotency_key=f"{batch.reference}-{row.row_number}", amount=row.amount, payment_method=row.payment_method, payment_date=row.payment_date or date.today().isoformat(), transaction_reference=row.transaction_reference, narration=f"Bulk import {batch.reference}. {row.narration}".strip(), branch=row.branch or batch.branch, recorded_by_id=user.id, status="pending_verification", verification_status="pending")
+        db.add(repayment)
+        db.flush()
+        row.repayment_id = repayment.id
+        row.status = "pending_verification"
+        batch.posted_rows += 1
+    batch.status = "awaiting_verification" if batch.posted_rows else "failed"
+    batch.processed_at = datetime.now(timezone.utc)
+    audit(db, user.id, "repayment.bulk_import.posted", "repayment_import", str(batch.id), f"Created {batch.posted_rows} pending repayment records")
+    db.commit()
+    return _repayment_import_out(db, batch)
+
+
+@app.get("/api/v1/admin/repayments/collection-agents")
+def collection_agents(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_permission(db, user, "repayments.view")
+    agents = []
+    for agent in db.scalars(select(User).where(User.role == "collection_agent").order_by(User.first_name, User.last_name)):
+        assigned = int(db.scalar(select(func.count(CollectionAssignment.id)).where(CollectionAssignment.agent_id == agent.id, CollectionAssignment.status == "active")) or 0)
+        confirmed = db.scalar(select(func.coalesce(func.sum(Repayment.amount), 0)).where(Repayment.collection_agent_id == agent.id, Repayment.status.in_(("confirmed", "posted")))) or Decimal("0")
+        remitted = db.scalar(select(func.coalesce(func.sum(AgentRemittance.amount_remitted), 0)).where(AgentRemittance.agent_id == agent.id, AgentRemittance.status == "verified")) or Decimal("0")
+        agents.append({"id": agent.id, "name": f"{agent.first_name} {agent.last_name}".strip(), "email": agent.email, "phone": agent.phone, "active": agent.is_active, "assigned_loans": assigned, "confirmed_collections": str(money(confirmed)), "verified_remittances": str(money(remitted)), "unremitted": str(money(max(Decimal("0"), confirmed - remitted)))})
+    return agents
+
+
+@app.get("/api/v1/admin/repayments/daily-collections")
+def daily_collections(collection_date: str | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_permission(db, user, "repayments.view")
+    target = collection_date or date.today().isoformat()
+    output = []
+    for assignment in db.scalars(select(CollectionAssignment).where(CollectionAssignment.status == "active").order_by(CollectionAssignment.agent_id, CollectionAssignment.id)):
+        agent = db.get(User, assignment.agent_id); loan = db.get(Loan, assignment.loan_id) if assignment.loan_id else None
+        expected = assignment.expected_amount
+        if loan:
+            installment = db.scalar(select(LoanInstallment).where(LoanInstallment.loan_id == loan.id, LoanInstallment.due_date == target))
+            if installment:
+                expected = money(installment.principal_due + installment.interest_due + (installment.fee_due or 0) + (installment.penalty_due or 0) - installment.principal_paid - installment.interest_paid - (installment.fee_paid or 0) - installment.penalty_paid)
+        actual = db.scalar(select(func.coalesce(func.sum(Repayment.amount), 0)).where(Repayment.collection_agent_id == assignment.agent_id, Repayment.loan_id == assignment.loan_id, Repayment.payment_date == target, Repayment.status.in_(("confirmed", "posted")))) or Decimal("0")
+        output.append({"assignment_id": assignment.id, "date": target, "agent_id": assignment.agent_id, "agent_name": f"{agent.first_name} {agent.last_name}".strip() if agent else "Agent", "loan_id": loan.id if loan else None, "loan_reference": loan.reference if loan else None, "expected_amount": str(money(expected)), "actual_amount": str(money(actual)), "shortfall": str(money(max(Decimal("0"), expected - actual))), "status": "collected" if actual >= expected and expected > 0 else ("partial" if actual > 0 else "missed")})
+    return {"date": target, "collections": output, "expected_total": str(money(sum((Decimal(item["expected_amount"]) for item in output), Decimal("0")))), "actual_total": str(money(sum((Decimal(item["actual_amount"]) for item in output), Decimal("0"))))}
+
+
+@app.post("/api/v1/admin/repayments/collection-agents", status_code=201)
+def create_collection_agent(payload: dict, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, user = auth
+    ensure_permission(db, user, "repayments.manage_agents")
+    required = [payload.get("email"), payload.get("first_name"), payload.get("last_name"), payload.get("password")]
+    if not all(isinstance(value, str) and value.strip() for value in required):
+        raise HTTPException(status_code=422, detail="Email, name and password are required")
+    if db.scalar(select(User).where(User.email == payload["email"].strip().lower())):
+        raise HTTPException(status_code=409, detail="An account with this email already exists")
+    agent = User(email=payload["email"].strip().lower(), password_hash=hash_password(payload["password"]), first_name=payload["first_name"].strip(), last_name=payload["last_name"].strip(), phone=payload.get("phone"), role="collection_agent", is_active=True)
+    db.add(agent)
+    db.flush()
+    audit(db, user.id, "collection.agent.created", "user", str(agent.id), "Collection agent registered")
+    db.commit()
+    return {"id": agent.id, "name": f"{agent.first_name} {agent.last_name}".strip(), "email": agent.email, "phone": agent.phone, "active": agent.is_active}
+
+
+@app.get("/api/v1/admin/repayments/assignments")
+def list_collection_assignments(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_permission(db, user, "repayments.view")
+    output = []
+    for assignment in db.scalars(select(CollectionAssignment).order_by(CollectionAssignment.assigned_at.desc()).limit(200)):
+        agent = db.get(User, assignment.agent_id); loan = db.get(Loan, assignment.loan_id) if assignment.loan_id else None; customer = db.get(User, assignment.customer_id) if assignment.customer_id else (db.get(User, loan.customer_id) if loan else None)
+        output.append({"id": assignment.id, "agent_id": assignment.agent_id, "agent_name": f"{agent.first_name} {agent.last_name}".strip() if agent else "Agent", "customer_id": customer.id if customer else None, "customer_name": f"{customer.first_name} {customer.last_name}".strip() if customer else None, "loan_id": loan.id if loan else None, "loan_reference": loan.reference if loan else None, "branch": assignment.branch, "collection_area": assignment.collection_area, "expected_amount": str(money(assignment.expected_amount)), "status": assignment.status, "assigned_at": assignment.assigned_at.isoformat()})
+    return output
+
+
+@app.post("/api/v1/admin/repayments/assignments", status_code=201)
+def create_collection_assignment(payload: dict, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, user = auth
+    ensure_permission(db, user, "repayments.manage_agents")
+    agent = db.get(User, payload.get("agent_id"))
+    loan = db.get(Loan, payload.get("loan_id")) if payload.get("loan_id") else None
+    customer = db.get(User, payload.get("customer_id")) if payload.get("customer_id") else (db.get(User, loan.customer_id) if loan else None)
+    if not agent or agent.role != "collection_agent":
+        raise HTTPException(status_code=422, detail="Select an active collection agent")
+    if not loan and not customer:
+        raise HTTPException(status_code=422, detail="Select a customer or loan")
+    if loan and loan.status not in {"active", "overdue"}:
+        raise HTTPException(status_code=422, detail="Only active loans can be assigned")
+    if loan and db.scalar(select(CollectionAssignment.id).where(CollectionAssignment.loan_id == loan.id, CollectionAssignment.status == "active")):
+        raise HTTPException(status_code=409, detail="This loan already has an active collection assignment")
+    assignment = CollectionAssignment(agent_id=agent.id, customer_id=customer.id if customer else None, loan_id=loan.id if loan else None, branch=payload.get("branch"), collection_area=payload.get("collection_area"), expected_amount=money(Decimal(str(payload.get("expected_amount", "0")))), status="active", assigned_by_id=user.id, effective_date=payload.get("effective_date") or date.today().isoformat())
+    db.add(assignment)
+    audit(db, user.id, "collection.assignment.created", "collection_assignment", None, f"Agent {agent.id} assigned to loan {loan.id if loan else 'customer ' + str(customer.id)}")
+    db.commit(); db.refresh(assignment)
+    return {"id": assignment.id, "status": assignment.status}
+
+
+@app.get("/api/v1/admin/repayments/agent-remittances")
+def list_agent_remittances(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_permission(db, user, "repayments.view")
+    return [{"id": item.id, "reference": item.reference, "agent_id": item.agent_id, "amount_remitted": str(money(item.amount_remitted)), "total_collections": str(money(item.total_collections)), "discrepancy_amount": str(money(item.discrepancy_amount)), "remittance_date": item.remittance_date, "status": item.status, "transaction_reference": item.transaction_reference} for item in db.scalars(select(AgentRemittance).order_by(AgentRemittance.created_at.desc()).limit(200))]
+
+
+@app.post("/api/v1/admin/repayments/agent-remittances", status_code=201)
+def create_agent_remittance(payload: dict, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, user = auth
+    ensure_permission(db, user, "repayments.record_remittance")
+    agent = db.get(User, payload.get("agent_id"))
+    if not agent or agent.role != "collection_agent":
+        raise HTTPException(status_code=422, detail="Select a collection agent")
+    amount = money(Decimal(str(payload.get("amount_remitted", "0"))))
+    if amount <= 0:
+        raise HTTPException(status_code=422, detail="Amount remitted must be greater than zero")
+    start = payload.get("collection_period_start") or date.today().isoformat(); end = payload.get("collection_period_end") or start
+    total = db.scalar(select(func.coalesce(func.sum(Repayment.amount), 0)).where(Repayment.collection_agent_id == agent.id, Repayment.status.in_(("confirmed", "posted")), Repayment.payment_date >= start, Repayment.payment_date <= end)) or Decimal("0")
+    item = AgentRemittance(reference=f"ARM-{secrets.token_hex(5).upper()}", agent_id=agent.id, branch=payload.get("branch"), collection_period_start=start, collection_period_end=end, total_collections=money(total), amount_remitted=amount, remittance_date=payload.get("remittance_date") or date.today().isoformat(), payment_method=payload.get("payment_method", "bank_transfer"), receiving_account=payload.get("receiving_account"), transaction_reference=payload.get("transaction_reference"), discrepancy_amount=money(total - amount), notes=payload.get("notes", ""), created_by_id=user.id)
+    db.add(item); audit(db, user.id, "collection.agent_remittance.created", "agent_remittance", None, item.reference); db.commit(); db.refresh(item)
+    return {"id": item.id, "reference": item.reference, "status": item.status, "total_collections": str(item.total_collections), "amount_remitted": str(item.amount_remitted), "discrepancy_amount": str(item.discrepancy_amount)}
+
+
+@app.post("/api/v1/admin/repayments/agent-remittances/{remittance_id}/verify")
+def verify_agent_remittance(remittance_id: int, payload: dict, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, user = auth
+    ensure_permission(db, user, "repayments.verify_remittance")
+    item = db.get(AgentRemittance, remittance_id)
+    if not item: raise HTTPException(status_code=404, detail="Agent remittance not found")
+    item.status = "verified" if payload.get("action", "verify") == "verify" else "rejected"; item.verified_by_id = user.id; item.verified_at = datetime.now(timezone.utc); audit(db, user.id, "collection.agent_remittance.verified", "agent_remittance", str(item.id), item.status); db.commit()
+    return {"id": item.id, "status": item.status}
+
+
+@app.get("/api/v1/admin/repayments/employer-remittances")
+def list_employer_remittances(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_permission(db, user, "repayments.view")
+    return [{"id": item.id, "reference": item.reference, "employer_reference": item.employer_reference, "amount_received": str(money(item.amount_received)), "amount_allocated": str(money(item.amount_allocated)), "unallocated_amount": str(money(item.unallocated_amount)), "remittance_date": item.remittance_date, "status": item.status, "transaction_reference": item.transaction_reference} for item in db.scalars(select(EmployerRemittance).order_by(EmployerRemittance.created_at.desc()).limit(200))]
+
+
+@app.post("/api/v1/admin/repayments/employer-remittances", status_code=201)
+def create_employer_remittance(payload: dict, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, user = auth
+    ensure_permission(db, user, "repayments.record_remittance")
+    employer = str(payload.get("employer_reference", "")).strip(); amount = money(Decimal(str(payload.get("amount_received", "0"))))
+    if not employer or amount <= 0: raise HTTPException(status_code=422, detail="Employer reference and positive amount are required")
+    item = EmployerRemittance(reference=f"ERM-{secrets.token_hex(5).upper()}", employer_reference=employer, branch=payload.get("branch"), remittance_date=payload.get("remittance_date") or date.today().isoformat(), amount_received=amount, transaction_reference=payload.get("transaction_reference"), notes=payload.get("notes", ""), created_by_id=user.id)
+    item.unallocated_amount = amount
+    db.add(item); audit(db, user.id, "collection.employer_remittance.created", "employer_remittance", None, item.reference); db.commit(); db.refresh(item)
+    return {"id": item.id, "reference": item.reference, "status": item.status, "unallocated_amount": str(item.unallocated_amount)}
+
+
+@app.get("/api/v1/admin/repayments/reconciliation")
+def repayment_reconciliation_dashboard(user: User = Depends(current_user), db: Session = Depends(get_db), channel: str | None = None):
+    ensure_permission(db, user, "repayments.reconcile_funds")
+    query = select(Repayment).where(Repayment.status.in_(("confirmed", "posted")))
+    if channel: query = query.where(Repayment.payment_method == channel)
+    repayments = list(db.scalars(query))
+    records = list(db.scalars(select(RepaymentReconciliation).order_by(RepaymentReconciliation.created_at.desc()).limit(100)))
+    confirmed = sum((item.amount for item in repayments), Decimal("0")); reconciled = sum((item.matched_amount for item in records), Decimal("0"))
+    return {"total_recorded": str(money(confirmed)), "total_reconciled": str(money(reconciled)), "unreconciled": str(money(max(Decimal("0"), confirmed - reconciled))), "records": [{"id": item.id, "reference": item.reference, "channel": item.channel, "period_start": item.period_start, "period_end": item.period_end, "expected_amount": str(money(item.expected_amount)), "received_amount": str(money(item.received_amount)), "matched_amount": str(money(item.matched_amount)), "unmatched_amount": str(money(item.unmatched_amount)), "status": item.status} for item in records]}
+
+
+@app.post("/api/v1/admin/repayments/reconciliation", status_code=201)
+def create_repayment_reconciliation(payload: dict, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, user = auth
+    ensure_permission(db, user, "repayments.reconcile_funds")
+    expected = money(Decimal(str(payload.get("expected_amount", "0")))); received = money(Decimal(str(payload.get("received_amount", "0")))); matched = money(Decimal(str(payload.get("matched_amount", received))))
+    if min(expected, received, matched) < 0 or matched > received: raise HTTPException(status_code=422, detail="Reconciliation amounts are inconsistent")
+    item = RepaymentReconciliation(reference=f"REC-{secrets.token_hex(5).upper()}", channel=payload.get("channel", "bank_transfer"), branch=payload.get("branch"), receiving_account=payload.get("receiving_account"), period_start=payload.get("period_start") or date.today().isoformat(), period_end=payload.get("period_end") or date.today().isoformat(), expected_amount=expected, received_amount=received, matched_amount=matched, unmatched_amount=money(received - matched), status="reconciled" if received == matched else ("discrepancy_identified" if received != expected else "partially_reconciled"), notes=payload.get("notes", ""), created_by_id=user.id)
+    db.add(item); audit(db, user.id, "repayment.reconciliation.created", "repayment_reconciliation", None, item.reference); db.commit(); db.refresh(item)
+    return {"id": item.id, "reference": item.reference, "status": item.status, "unmatched_amount": str(item.unmatched_amount)}
+
+
+@app.get("/api/v1/admin/repayments/reports/collections")
+def repayment_collection_report(user: User = Depends(current_user), db: Session = Depends(get_db), report: str = "summary", start_date: str | None = None, end_date: str | None = None, format: str = "json"):
+    ensure_permission(db, user, "repayments.reports")
+    query = select(Repayment).where(Repayment.status.in_(("confirmed", "posted")))
+    if start_date: query = query.where(Repayment.payment_date >= start_date)
+    if end_date: query = query.where(Repayment.payment_date <= end_date)
+    rows = list(db.scalars(query)); total = sum((row.amount for row in rows), Decimal("0")); principal = sum((row.principal_allocated for row in rows), Decimal("0")); interest = sum((row.interest_allocated for row in rows), Decimal("0"))
+    by_method = {}
+    for row in rows: by_method[row.payment_method] = by_method.get(row.payment_method, Decimal("0")) + row.amount
+    if format.lower() == "csv":
+        content = io.StringIO(); writer = csv.writer(content); writer.writerow(["Reference", "Loan ID", "Amount", "Principal", "Interest", "Payment Method", "Payment Date", "Status"])
+        writer.writerows([[row.reference, row.loan_id, row.amount, row.principal_allocated, row.interest_allocated, row.payment_method, row.payment_date, row.status] for row in rows])
+        return Response(content=content.getvalue(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=atbridge-collection-report.csv"})
+    return {"report": report, "filters": {"start_date": start_date, "end_date": end_date}, "count": len(rows), "total": str(money(total)), "principal": str(money(principal)), "interest": str(money(interest)), "by_payment_method": {key: str(money(value)) for key, value in by_method.items()}}
+
+
+@app.get("/api/v1/admin/repayments/settings")
+def repayment_settings(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_permission(db, user, "repayments.settings")
+    item = db.scalar(select(RepaymentSetting).where(RepaymentSetting.key == "default"))
+    return json.loads(item.value_json) if item else {"verification_required_for": ["bank_transfer", "pos", "agent_collection", "salary_deduction", "cheque", "online_payment"], "receipt_prefix": "RCT", "bulk_import_max_rows": 5000, "agent_remittance_grace_days": 1}
+
+
+@app.put("/api/v1/admin/repayments/settings")
+def update_repayment_settings(payload: dict, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, user = auth
+    ensure_permission(db, user, "repayments.settings")
+    if not isinstance(payload.get("verification_required_for", []), list) or int(payload.get("bulk_import_max_rows", 5000)) < 1: raise HTTPException(status_code=422, detail="Invalid repayment settings")
+    item = db.scalar(select(RepaymentSetting).where(RepaymentSetting.key == "default"))
+    if not item: item = RepaymentSetting(key="default"); db.add(item)
+    item.value_json = json.dumps(payload); item.updated_by_id = user.id; audit(db, user.id, "repayment.settings.updated", "repayment_setting", str(item.id), "Repayment configuration changed"); db.commit()
+    return payload
 
 
 @app.post("/api/v1/admin/loans/{loan_id}/settle", response_model=LoanOut)

@@ -50,6 +50,7 @@ interface AppState {
   adminLoanProductId: number | null;
   adminLoanProductEdit: boolean;
   adminLoanApplicationId: number | null;
+  adminLoanId: number | null;
   adminOfferLetterTemplateId: number | null;
   adminOfferLetterTemplateEdit: boolean;
   customerProductId: number | null;
@@ -88,6 +89,7 @@ interface AppContextValue extends AppState {
       adminLoanProductId?: number | null;
       adminLoanProductEdit?: boolean;
       adminLoanApplicationId?: number | null;
+      adminLoanId?: number | null;
       adminOfferLetterTemplateId?: number | null;
       adminOfferLetterTemplateEdit?: boolean;
       customerProductId?: number | null;
@@ -243,6 +245,16 @@ const adminSectionFromPath = (pathname: string): AdminSection => {
   if (pathname.match(/^\/admin\/offer-letters\/templates\/create\/?$/) || pathname.match(/^\/admin\/offer-letters\/create\/?$/)) return 'offer-letter-template-create';
   if (pathname.match(/^\/admin\/offer-letters\/templates\/\d+\/edit\/?$/) || pathname.match(/^\/admin\/offer-letters\/\d+\/edit\/?$/)) return 'offer-letter-template-edit';
   if (pathname.match(/^\/admin\/offer-letters\/templates\/?$/)) return 'offer-letter-templates';
+  const repaymentOperations: Record<string, AdminSection> = {
+    '/admin/repayments/bulk': 'repayment-bulk',
+    '/admin/repayments/agents': 'repayment-agents',
+    '/admin/repayments/agent-remittances': 'repayment-agent-remittances',
+    '/admin/repayments/employer-remittances': 'repayment-employer-remittances',
+    '/admin/repayments/reconciliation': 'repayment-reconciliation',
+    '/admin/repayments/reports': 'repayment-reports',
+    '/admin/repayments/settings': 'repayment-settings',
+  };
+  if (repaymentOperations[pathname.replace(/\/$/, '')]) return repaymentOperations[pathname.replace(/\/$/, '')];
   const segment = pathname.match(/^\/admin\/([^/]+)/)?.[1];
   const sections: Record<string, AdminSection> = {
     customers: 'customers',
@@ -270,6 +282,13 @@ const adminSectionFromPath = (pathname: string): AdminSection => {
     'active-loans': 'active-loans',
     'interest-adjustments': 'interest-adjustments',
     repayments: 'repayments',
+    'repayments/bulk': 'repayment-bulk',
+    'repayments/agents': 'repayment-agents',
+    'repayments/agent-remittances': 'repayment-agent-remittances',
+    'repayments/employer-remittances': 'repayment-employer-remittances',
+    'repayments/reconciliation': 'repayment-reconciliation',
+    'repayments/reports': 'repayment-reports',
+    'repayments/settings': 'repayment-settings',
     'loan-recovery': 'loan-recovery',
     'settled-loans': 'settled-loans',
     property: 'property',
@@ -279,12 +298,19 @@ const adminSectionFromPath = (pathname: string): AdminSection => {
     settings: 'settings',
     appearance: 'appearance',
   };
+  const repaymentDetail = pathname.match(/^\/admin\/repayments\/(\d+)\/?$/);
+  if (repaymentDetail) return 'repayment-detail';
   return (segment && sections[segment]) || 'dashboard';
+};
+
+const adminRepaymentLoanFromPath = (pathname: string) => {
+  const match = pathname.match(/^\/admin\/repayments\/(\d+)\/?$/);
+  return match ? Number(match[1]) : null;
 };
 
 const pathForRoute = (
   route: AppRoute,
-  options?: { customerSection?: CustomerSection; customerProductId?: number | null; customerApplicationId?: number | null; customerLoanId?: number | null; adminSection?: AdminSection; adminCustomerId?: number | null; adminCustomerEdit?: boolean; adminLoanProductId?: number | null; adminLoanProductEdit?: boolean; adminLoanApplicationId?: number | null; adminOfferLetterTemplateId?: number | null; adminOfferLetterTemplateEdit?: boolean; anchor?: string }
+  options?: { customerSection?: CustomerSection; customerProductId?: number | null; customerApplicationId?: number | null; customerLoanId?: number | null; adminSection?: AdminSection; adminCustomerId?: number | null; adminCustomerEdit?: boolean; adminLoanProductId?: number | null; adminLoanProductEdit?: boolean; adminLoanApplicationId?: number | null; adminLoanId?: number | null; adminOfferLetterTemplateId?: number | null; adminOfferLetterTemplateEdit?: boolean; anchor?: string }
 ) => {
   let path = ROUTE_PATHS[route];
   if (route === 'admin' && options?.adminCustomerId) {
@@ -299,6 +325,16 @@ const pathForRoute = (
   if (route === 'admin' && options?.adminLoanApplicationId) {
     path = `${path}/loan-applications/${options.adminLoanApplicationId}`;
   }
+  if (route === 'admin' && options?.adminLoanId) {
+    path = `${path}/repayments/${options.adminLoanId}`;
+  }
+  if (route === 'admin' && options?.adminSection === 'repayment-bulk') path = '/admin/repayments/bulk';
+  if (route === 'admin' && options?.adminSection === 'repayment-agents') path = '/admin/repayments/agents';
+  if (route === 'admin' && options?.adminSection === 'repayment-agent-remittances') path = '/admin/repayments/agent-remittances';
+  if (route === 'admin' && options?.adminSection === 'repayment-employer-remittances') path = '/admin/repayments/employer-remittances';
+  if (route === 'admin' && options?.adminSection === 'repayment-reconciliation') path = '/admin/repayments/reconciliation';
+  if (route === 'admin' && options?.adminSection === 'repayment-reports') path = '/admin/repayments/reports';
+  if (route === 'admin' && options?.adminSection === 'repayment-settings') path = '/admin/repayments/settings';
   if (route === 'admin' && options?.adminSection === 'offer-letter-template-create') {
     path = `${path}/offer-letters/templates/create`;
   }
@@ -337,7 +373,7 @@ const pathForRoute = (
     const loanSections: CustomerSection[] = ['loan-overview', 'loan-products', 'loan-product-detail', 'loan-apply', 'loan-applications', 'loan-application-detail', 'offer-letters', 'offer-detail', 'active-loans', 'active-loan-detail', 'repayment-schedule', 'repayment-history', 'loan-history'];
     if (!loanSections.includes(options.customerSection)) path = `${path}/${options.customerSection}`;
   }
-  const hasDedicatedAdminPath = route === 'admin' && (Boolean(options?.adminLoanProductId) || options?.adminSection === 'loan-product-create' || Boolean(options?.adminLoanApplicationId) || options?.adminSection === 'offer-letter-template-create' || Boolean(options?.adminOfferLetterTemplateId));
+  const hasDedicatedAdminPath = route === 'admin' && (Boolean(options?.adminLoanProductId) || options?.adminSection === 'loan-product-create' || Boolean(options?.adminLoanApplicationId) || Boolean(options?.adminLoanId) || options?.adminSection === 'offer-letter-template-create' || Boolean(options?.adminOfferLetterTemplateId));
   if (route === 'admin' && options?.adminSection && options.adminSection !== 'dashboard' && !hasDedicatedAdminPath && !creditConfigPath[options.adminSection]) {
     path = `${path}/${options.adminSection}`;
   }
@@ -439,6 +475,7 @@ const getInitialState = (defaultMode: ThemeModePreference = 'light'): AppState =
         adminLoanProductId: adminLoanProductFromPath(typeof window !== 'undefined' ? window.location.pathname : '').id,
         adminLoanProductEdit: adminLoanProductFromPath(typeof window !== 'undefined' ? window.location.pathname : '').edit,
         adminLoanApplicationId: adminLoanApplicationFromPath(typeof window !== 'undefined' ? window.location.pathname : ''),
+        adminLoanId: adminRepaymentLoanFromPath(typeof window !== 'undefined' ? window.location.pathname : ''),
         adminOfferLetterTemplateId: adminOfferLetterTemplateFromPath(typeof window !== 'undefined' ? window.location.pathname : '').id,
         adminOfferLetterTemplateEdit: adminOfferLetterTemplateFromPath(typeof window !== 'undefined' ? window.location.pathname : '').edit,
         customerProductId: customerLoanPathFromPath(typeof window !== 'undefined' ? window.location.pathname : '').productId,
@@ -472,6 +509,7 @@ const getInitialState = (defaultMode: ThemeModePreference = 'light'): AppState =
     adminLoanProductId: adminLoanProductFromPath(typeof window !== 'undefined' ? window.location.pathname : '').id,
     adminLoanProductEdit: adminLoanProductFromPath(typeof window !== 'undefined' ? window.location.pathname : '').edit,
     adminLoanApplicationId: adminLoanApplicationFromPath(typeof window !== 'undefined' ? window.location.pathname : ''),
+    adminLoanId: adminRepaymentLoanFromPath(typeof window !== 'undefined' ? window.location.pathname : ''),
     adminOfferLetterTemplateId: adminOfferLetterTemplateFromPath(typeof window !== 'undefined' ? window.location.pathname : '').id,
     adminOfferLetterTemplateEdit: adminOfferLetterTemplateFromPath(typeof window !== 'undefined' ? window.location.pathname : '').edit,
     customerProductId: customerLoanPathFromPath(typeof window !== 'undefined' ? window.location.pathname : '').productId,
@@ -525,7 +563,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const adminProduct = adminLoanProductFromPath(window.location.pathname);
       const customerLoanPath = customerLoanPathFromPath(window.location.pathname);
       const adminTemplate = adminOfferLetterTemplateFromPath(window.location.pathname);
-      setState((prev) => ({ ...prev, route: routeFromPath(window.location.pathname), customerSection: customerLoanPath.section, customerProductId: customerLoanPath.productId, customerApplicationId: customerLoanPath.applicationId, customerLoanId: customerLoanPath.loanId, adminSection: adminSectionFromPath(window.location.pathname), adminCustomerId: adminCustomer.id, adminCustomerEdit: adminCustomer.edit, adminLoanProductId: adminProduct.id, adminLoanProductEdit: adminProduct.edit, adminLoanApplicationId: adminLoanApplicationFromPath(window.location.pathname), adminOfferLetterTemplateId: adminTemplate.id, adminOfferLetterTemplateEdit: adminTemplate.edit }));
+      setState((prev) => ({ ...prev, route: routeFromPath(window.location.pathname), customerSection: customerLoanPath.section, customerProductId: customerLoanPath.productId, customerApplicationId: customerLoanPath.applicationId, customerLoanId: customerLoanPath.loanId, adminSection: adminSectionFromPath(window.location.pathname), adminCustomerId: adminCustomer.id, adminCustomerEdit: adminCustomer.edit, adminLoanProductId: adminProduct.id, adminLoanProductEdit: adminProduct.edit, adminLoanApplicationId: adminLoanApplicationFromPath(window.location.pathname), adminLoanId: adminRepaymentLoanFromPath(window.location.pathname), adminOfferLetterTemplateId: adminTemplate.id, adminOfferLetterTemplateEdit: adminTemplate.edit }));
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -740,6 +778,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       adminLoanProductId: options?.adminLoanProductId !== undefined ? options.adminLoanProductId : route === 'admin' ? prev.adminLoanProductId : null,
       adminLoanProductEdit: options?.adminLoanProductEdit ?? (options?.adminLoanProductId === null ? false : prev.adminLoanProductEdit),
       adminLoanApplicationId: options?.adminLoanApplicationId !== undefined ? options.adminLoanApplicationId : route === 'admin' ? prev.adminLoanApplicationId : null,
+      adminLoanId: options?.adminLoanId !== undefined ? options.adminLoanId : route === 'admin' ? prev.adminLoanId : null,
       adminOfferLetterTemplateId: options?.adminOfferLetterTemplateId !== undefined ? options.adminOfferLetterTemplateId : route === 'admin' ? prev.adminOfferLetterTemplateId : null,
       adminOfferLetterTemplateEdit: options?.adminOfferLetterTemplateEdit ?? (options?.adminOfferLetterTemplateId === null ? false : prev.adminOfferLetterTemplateEdit),
       calculatorTab: options?.calculatorTab ?? prev.calculatorTab,
@@ -770,7 +809,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const setAdminSection = (adminSection: AdminSection) => {
-    navigate('admin', { adminSection, adminCustomerId: null, adminCustomerEdit: false, adminLoanProductId: null, adminLoanProductEdit: false, adminLoanApplicationId: null, adminOfferLetterTemplateId: null, adminOfferLetterTemplateEdit: false });
+    navigate('admin', { adminSection, adminCustomerId: null, adminCustomerEdit: false, adminLoanProductId: null, adminLoanProductEdit: false, adminLoanApplicationId: null, adminLoanId: null, adminOfferLetterTemplateId: null, adminOfferLetterTemplateEdit: false });
   };
 
   const setCalculatorTab = (calculatorTab: CalculatorTab) => {
@@ -1289,6 +1328,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       adminLoanProductId: prev.adminLoanProductId,
       adminLoanProductEdit: prev.adminLoanProductEdit,
       adminLoanApplicationId: prev.adminLoanApplicationId,
+      adminLoanId: prev.adminLoanId,
     }));
     pushToast('Demo ledger reset to initial baseline.', 'info');
   };

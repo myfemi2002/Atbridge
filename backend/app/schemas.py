@@ -815,6 +815,10 @@ class InstallmentOut(BaseModel):
     interest_due: Decimal
     principal_paid: Decimal
     interest_paid: Decimal
+    fee_due: Decimal = Decimal("0")
+    penalty_due: Decimal = Decimal("0")
+    fee_paid: Decimal = Decimal("0")
+    penalty_paid: Decimal = Decimal("0")
     status: str
 
 
@@ -831,6 +835,7 @@ class LoanOut(BaseModel):
     interest_outstanding: Decimal
     term_months: int
     term_days: int | None = None
+    repayment_frequency: str = "monthly"
     status: str
     disbursed_at: datetime
     schedule_version: int
@@ -865,6 +870,19 @@ class CustomerDashboardOut(BaseModel):
 class RepaymentIn(BaseModel):
     amount: Decimal = Field(gt=0)
     idempotency_key: str = Field(min_length=8, max_length=80)
+    payment_method: str = Field(default="cash", pattern=r"^(cash|bank_transfer|pos|agent_collection|salary_deduction|cheque|online_payment|other)$")
+    payment_date: str | None = None
+    transaction_reference: str | None = Field(default=None, max_length=120)
+    narration: str = Field(default="", max_length=1000)
+    branch: str | None = Field(default=None, max_length=120)
+    collection_agent_id: int | None = Field(default=None, gt=0)
+
+    @field_validator("payment_date")
+    @classmethod
+    def valid_payment_date(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return date.fromisoformat(value).isoformat()
 
 
 class RepaymentOut(BaseModel):
@@ -876,6 +894,16 @@ class RepaymentOut(BaseModel):
     amount: Decimal
     interest_allocated: Decimal
     principal_allocated: Decimal
+    fee_allocated: Decimal = Decimal("0")
+    penalty_allocated: Decimal = Decimal("0")
+    unallocated_amount: Decimal = Decimal("0")
+    payment_method: str = "cash"
+    payment_date: str | None = None
+    transaction_reference: str | None = None
+    verification_status: str = "confirmed"
+    receipt_reference: str | None = None
+    verified_at: datetime | None = None
+    reversed_at: datetime | None = None
     status: str
     received_at: datetime
 
@@ -897,6 +925,93 @@ class LoanStatementOut(BaseModel):
     principal_outstanding: Decimal
     interest_outstanding: Decimal
     entries: list[StatementEntryOut]
+
+
+class RepaymentRecordIn(BaseModel):
+    loan_id: int = Field(gt=0)
+    amount: Decimal = Field(gt=0)
+    payment_method: str = Field(pattern=r"^(cash|bank_transfer|pos|agent_collection|salary_deduction|cheque|online_payment|other)$")
+    payment_date: str
+    transaction_reference: str | None = Field(default=None, max_length=120)
+    branch: str | None = Field(default=None, max_length=120)
+    collection_agent_id: int | None = Field(default=None, gt=0)
+    narration: str = Field(default="", max_length=1000)
+    idempotency_key: str = Field(min_length=8, max_length=80)
+
+    @field_validator("payment_date")
+    @classmethod
+    def valid_date(cls, value: str) -> str:
+        return date.fromisoformat(value).isoformat()
+
+
+class RepaymentVerificationIn(BaseModel):
+    action: str = Field(pattern=r"^(confirm|reject)$")
+    reason: str = Field(default="", max_length=1000)
+
+
+class RepaymentReversalIn(BaseModel):
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+class RepaymentAllocationOut(BaseModel):
+    installment_id: int | None
+    installment_number: int | None = None
+    principal_amount: Decimal
+    interest_amount: Decimal
+    fee_amount: Decimal
+    penalty_amount: Decimal
+
+
+class RepaymentLoanSearchOut(BaseModel):
+    loan_id: int
+    loan_reference: str
+    customer_id: int
+    customer_name: str
+    customer_reference: str | None = None
+    product_name: str
+    status: str
+    principal: Decimal
+    total_repayable: Decimal
+    principal_outstanding: Decimal
+    interest_outstanding: Decimal
+    outstanding_balance: Decimal
+    next_repayment_date: str | None = None
+    next_repayment_amount: Decimal = Decimal("0")
+    overdue_amount: Decimal = Decimal("0")
+
+
+class RepaymentDashboardRowOut(RepaymentOut):
+    customer_name: str
+    customer_reference: str | None = None
+    loan_reference: str
+    product_name: str
+
+
+class RepaymentDashboardOut(BaseModel):
+    expected_today: Decimal = Decimal("0")
+    confirmed_today: Decimal = Decimal("0")
+    shortfall_today: Decimal = Decimal("0")
+    expected_week: Decimal = Decimal("0")
+    expected_month: Decimal = Decimal("0")
+    total_received: Decimal = Decimal("0")
+    principal_outstanding: Decimal = Decimal("0")
+    interest_outstanding: Decimal = Decimal("0")
+    portfolio_outstanding: Decimal = Decimal("0")
+    overdue_amount: Decimal = Decimal("0")
+    pending_verification: int = 0
+    partial_installments: int = 0
+    unremitted_collections: Decimal = Decimal("0")
+    repayments: list[RepaymentDashboardRowOut] = Field(default_factory=list)
+
+
+class RepaymentDetailOut(BaseModel):
+    loan: LoanOut
+    customer: dict[str, Any]
+    product: dict[str, Any]
+    repayments: list[RepaymentOut] = Field(default_factory=list)
+    allocations: list[RepaymentAllocationOut] = Field(default_factory=list)
+    unapplied_credit: Decimal = Decimal("0")
+    overdue_amount: Decimal = Decimal("0")
 
 
 class InterestAdjustmentIn(BaseModel):

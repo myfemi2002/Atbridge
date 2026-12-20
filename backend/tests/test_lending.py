@@ -25,12 +25,14 @@ def test_lending_lifecycle_is_scoped_idempotent_and_balanced():
     initiator_email = f"officer-{suffix}@example.com"
     approver_email = f"approver-{suffix}@example.com"
     accountant_email = f"accountant-{suffix}@example.com"
+    administrator_email = f"administrator-{suffix}@example.com"
     password = "Lifecycle-Atbridge-2026!"
     with SessionLocal() as db:
         db.add_all([
             User(email=initiator_email, password_hash=hash_password(password), first_name="Loan", last_name="Officer", role="approving_officer"),
             User(email=approver_email, password_hash=hash_password(password), first_name="Approving", last_name="Officer", role="approving_officer"),
             User(email=accountant_email, password_hash=hash_password(password), first_name="Finance", last_name="Accountant", role="accountant"),
+            User(email=administrator_email, password_hash=hash_password(password), first_name="System", last_name="Administrator", role="administrator"),
         ])
         db.commit()
 
@@ -89,6 +91,36 @@ def test_lending_lifecycle_is_scoped_idempotent_and_balanced():
         assert disbursed.status_code == 201
         loan_id = disbursed.json()["id"]
         assert len(disbursed.json()["installments"]) == product["term_months"]
+        repayment_dashboard = client.get("/api/v1/admin/repayments/dashboard")
+        assert repayment_dashboard.status_code == 200
+        assert Decimal(repayment_dashboard.json()["principal_outstanding"]) >= Decimal("100000.00")
+        repayment_search = client.get("/api/v1/admin/repayments/loans/search", params={"q": customer_email})
+        assert repayment_search.status_code == 200
+        assert any(item["loan_id"] == loan_id for item in repayment_search.json())
+        logout(client)
+        assert client.post("/api/v1/auth/staff/login", json={"email": administrator_email, "password": password}).status_code == 200
+        admin_repayment = client.post(
+            "/api/v1/admin/repayments",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={
+                "loan_id": loan_id,
+                "amount": "1000",
+                "payment_method": "cash",
+                "payment_date": "2026-12-20",
+                "transaction_reference": f"cash-{suffix}",
+                "narration": "Cash collection test",
+                "idempotency_key": f"admin-repay-{suffix}",
+            },
+        )
+        assert admin_repayment.status_code == 201
+        assert admin_repayment.json()["status"] == "confirmed"
+        reversal = client.post(
+            f"/api/v1/admin/repayments/{admin_repayment.json()['id']}/reverse",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"reason": "Test reversal before customer repayment"},
+        )
+        assert reversal.status_code == 200
+        assert reversal.json()["status"] == "reversed"
         logout(client)
 
         assert client.post("/api/v1/auth/login", json={"email": customer_email, "password": password}).status_code == 200
