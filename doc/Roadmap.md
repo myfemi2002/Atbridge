@@ -24,6 +24,10 @@ Phases 3–6 can overlap where dependencies allow. Provider onboarding should st
 - Medium: more providers, richer dashboards, bulk enhancements where not operationally essential.
 - Low: optional channels and advanced analytics; no mobile-native app or OTP in initial scope.
 
+### 2026-12-20 - Unified staff and collection operations
+
+The current objective for operational collections is now implemented on the existing administration portal: staff-linked collection profiles, granular collection permissions, assignment-scoped customer/loan views, collection recording through the existing repayment engine, receipt access, remittance controls and responsive collection navigation. The next priorities are bank statement import, automatic matching/reconciliation, recovery, settled loans, customer repayment verification, accounting clearing configuration and PostgreSQL/financial-integrity testing. A separate mobile Collection Agent Portal is not part of the roadmap.
+
 ## Release criteria (all applicable)
 1. Written rights/scope, approved loan/interest and repayment policies; client-controlled isolated environments.
 2. Verified required KYC, employment and credit processes, authorised providers/payroll arrangements, no fake integration outcomes.

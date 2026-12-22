@@ -2,6 +2,13 @@
 
 Status legend: `[ ]` pending/unverified; `[x]` completed with recorded evidence. Add status BLOCKED/IN PROGRESS and evidence inline when actual work starts. No implementation task is marked complete by this documentation pack. Do not start production or reuse source without agreed rights. Read AGENTS.md and rules.md.
 
+## 2026-12-21 - KYC Management completion
+- [x] Database-backed KYC queue with status summaries, search and pagination.
+- [x] Dedicated KYC review page with checklist progress, reviewer assignment and audited decisions.
+- [x] Supporting document preview/review actions with replacement reasons.
+- [x] Configurable KYC requirement records and additive migration.
+- [ ] Institution-approved category policy, external verification providers, branch-scoped review rules and production document scanning remain release configuration work.
+
 ## Phase 0 — Discovery
 - [ ] DISC-01 Confirm code rights, dedicated application scope, client separation and handover (D01).
 - [ ] DISC-02 Confirm priorities, onboarding mode, initial customer categories and operating model (D02–D03).
@@ -23,7 +30,7 @@ Status legend: `[ ]` pending/unverified; `[x]` completed with recorded evidence.
 ## Phase 2 — Public website & onboarding
 - [ ] UX-01 Design system and Stitch prototype; public website/home, products, about, how-it-works, FAQ, contact and legal placeholders.
 - [ ] UX-02 Product-based calculator estimates (depends on DISC-03; label simulated figures until server quote implemented).
-- [ ] UX-03 Customer and staff login, registration, recovery, session/error states; no OTP. IN PROGRESS: password-based customer registration/login, staff login, session resume and the seven-step onboarding UI are API-connected; recovery delivery and browser acceptance remain.
+- [ ] UX-03 Customer and staff login, registration, recovery, session/error states; no OTP. IN PROGRESS: password-based customer registration/login, staff login, session resume and the seven-step onboarding UI are API-connected; unauthenticated onboarding entry no longer redirects on its expected 401 state; recovery delivery and browser acceptance remain. Evidence: 2026-12-21 frontend typecheck and production build passed.
 - [ ] CUS-01 Customer registration, duplicate detection, self-service/staff-assisted onboarding, save/resume, document uploads, review and submit. IN PROGRESS: seven-step account/personal/employment/financial/identity/document/family/review flow, server-side draft resume, Nigerian reference data, duplicate identity checks, encrypted sensitive fields, conditional document requirements, audit events and submission state are implemented and covered by API tests; staff-assisted UI, notifications, malware scanning, PostgreSQL and browser acceptance remain.
 - [ ] CUS-02 Customer profile and dashboard shell, status and own-record access tests. IN PROGRESS: authenticated customer dashboard now fetches own loans, disbursements, repayments, onboarding progress and applications from the API; wallet, savings, thrift, notifications and browser acceptance remain.
 - [ ] ADM-01 Staff/admin shell, role-specific dashboards and directory/customer detail with masked sensitive values. IN PROGRESS: admin customer Actions menu, database-backed detail payload, 13 detail tabs, protected edit, suspend/activate, reversible archive/restore and audit events are implemented; document preview/download, full staff permission matrix and browser acceptance remain.
@@ -39,24 +46,24 @@ Status legend: `[ ]` pending/unverified; `[x]` completed with recorded evidence.
 - [ ] LND-07 Collateral/guarantors and required pre-disbursement checks.
 
 ## Phase 4 — Financial operations
-- [ ] FIN-01 Chart of accounts, balanced double-entry journals and posting matrix approved by finance; append-only postings/reversals and invariant tests. IN PROGRESS: cash, loan receivable and interest income accounts, balanced disbursement/repayment postings and invariant tests exist; finance approval and reversals remain.
+- [ ] FIN-01 Chart of accounts, balanced double-entry journals and posting matrix approved by finance; append-only postings/reversals and invariant tests. IN PROGRESS: configurable account tree, balanced/idempotent system postings, controlled manual journals, versioned mappings, period controls and live admin ledger screen exist; finance approval, reversal workflow and institution codes remain.
 - [ ] FIN-02 Authorised disbursement, proof/confirmation and activation; transactional idempotency, concurrency and failure tests. IN PROGRESS: accepted-offer gate, unique references/idempotency and loan activation exist; provider evidence and concurrency testing remain.
 - [ ] FIN-03 Versioned repayment schedules, allocations, arrears and customer statements; preserve historic amounts. IN PROGRESS: schedule rows, version number and interest-first allocation exist; arrears/statements remain.
 - [ ] FIN-04 Repayment recording, proof review, receipts, reconciliation and reversals; test full/partial/duplicate payments. IN PROGRESS: confirmed partial repayment, receipt reference and duplicate idempotency behavior are tested; proof/reconciliation/reversal remain.
 - [ ] ADJ-01 Interest adjustment search, preview and draft; before/after and remaining-schedule calculation using approved policies. IN PROGRESS: server proposal records before/after interest and remaining balance with idempotency.
 - [ ] ADJ-02 Independent approval, reason, effective date, revised agreement/acceptance where required, stale preview and status gates. IN PROGRESS: separate approver and status gates are enforced and tested; effective-date scheduling and revised acceptance remain.
 - [ ] ADJ-03 Apply exactly once to selected loan, version terms/schedules, ledger postings, audit and customer notice; test no impact on other loans or historical payments. IN PROGRESS: separate accountant application, schedule version increment, balanced delta journal and audit are tested; customer notice and cross-loan regression fixture remain.
-- [ ] FIN-05 Loan settlement/closure, authorized correction and collateral release; outstanding/ledger reconciliation. IN PROGRESS: authoritative zero-balance settlement endpoint and audit are implemented; collateral release and formal reconciliation remain.
+- [ ] FIN-05 Loan settlement/closure, authorized correction and collateral release; outstanding/ledger reconciliation. IN PROGRESS: database-backed settlement snapshots, verified zero-balance auto-finalization, legacy reconciliation action, policy-versioned quotation foundation, refund/collateral workflow records, customer/admin statement downloads, approved-template clearance-letter generation, reopen audit and permission checks are implemented; institution policy approval and formal ledger reconciliation remain. Evidence: `doc/LoanSettlement.md`, `doc/AccountingAndGeneralLedger.md`, 2026-12-22 local migration/build/tests.
 
 ## Phase 5 — Operational modules
-- [ ] OPS-01 Agents, scoped customer assignment, collections, remittance and reconciliation.
+- [ ] OPS-01 Agents, scoped customer assignment, collections, remittance and reconciliation. IN PROGRESS: unified staff-linked collection profiles, granular collection permissions, assignment-scoped dashboard/routes, existing repayment-engine recording, receipt access and remittance self/over-remittance safeguards are implemented; branch master, evidence storage, full reconciliation and browser UAT remain.
 - [ ] OPS-02 Overdue/default rules, recovery notes, follow-up, restructuring and waivers with approval.
 - [ ] PAY-01 Local government/departments, employee/payroll records, validated bulk CSV/XLSX import and duplicate/error report.
 - [ ] PAY-02 Salary verification and affordability; authorised deduction schedules/remittances and reconciliation if selected (requires client agreement).
 - [ ] RPT-01 Customer, loan, KYC, collection, arrears, agent and audit reports; permission-scoped filters and export. IN PROGRESS: permission-scoped loan summary and loan statement endpoints exist; filters and CSV/PDF/XLSX exports remain.
-- [ ] RPT-02 Financial reports from ledger: trial balance, P&L, balance sheet and cash flow per approved accounting rules.
+- [ ] RPT-02 Financial reports from ledger: trial balance, P&L, balance sheet and cash flow per approved accounting rules. IN PROGRESS: live ledger overview and account balances are exposed; formal statement presentation remains blocked on approved account classifications and mappings. Evidence: `doc/FinancialReporting.md`.
 - [ ] NOT-01 In-app notification centre, templates, scheduled reminders and delivery history; no real sends without approval.
-- [ ] ADM-02 Staff/department/role management, approval levels, branding, audit and configuration history. IN PROGRESS: staff profiles, departments, seeded granular permissions, system roles, role assignment and protected management endpoints are implemented; full management UI and delegation scope remain.
+- [ ] ADM-02 Staff/department/role management, approval levels, branding, audit and configuration history. IN PROGRESS: staff profiles, departments, configurable multiple-role UI, collection-profile linking and protected management endpoints are implemented; branch transfer policy, delegation scope and full staff creation UI remain.
 
 ## Phase 6 — Integration (parallel as authorised)
 - [ ] INT-01 Provider adapter contracts, secure settings, outbox/retries, sandbox fixtures, Not Configured defaults and signed webhook replay protection.
@@ -162,3 +169,73 @@ Task ID / date / status / dependency or blocker / changed files / actual test co
 - Added draft-first category CRUD, template lifecycle actions (edit/duplicate/publish/archive/unpublish), default assignment conflict handling, and dedicated scoring, risk, eligibility, advisory, verification and policy configuration routes.
 - Added granular credit-assessment permissions and preserved the advisory-only loan approval override workflow.
 - Verification: backend `python -m pytest -q` -> 13 passed; `python -m alembic upgrade head` -> passed; frontend `npm.cmd run lint` -> passed; frontend `npm.cmd run build -- --configLoader runner` -> passed. PostgreSQL integration and browser UAT remain unverified.
+
+### 2026-12-20 - Unified staff and collection operations
+- Added additive migration `q3r4s5t6u7v8_unified_collection_staff.py` and `CollectionAgentProfile`, linking collection responsibility to existing staff accounts without duplicate credentials.
+- Added granular `collections.*` permissions, initial configurable operational roles, collection-agent stale-permission reconciliation, assignment scope checks, agent-held remittance safeguards and self-verification prevention.
+- Added responsive collection workspace URLs under `/admin/collections/*`, staff role management at `/admin/staff`, and API-backed dashboard, assigned-customer, history and receipt views.
+- Verification: `python -m alembic upgrade head` -> passed on local SQLite smoke database; `python -m pytest -q` -> 14 passed; `npm.cmd run build` -> passed with the existing large-chunk warning. PostgreSQL, browser UAT, branch master and accounting mapping verification remain outstanding.
+### 2026-12-21 - Restore Super Admin Loan Management navigation
+- Root cause: sidebar rendering depended on the permission-filtered navigation list while the authenticated user permissions were being hydrated, allowing the entire Loan Management section to disappear for the trusted Super Admin.
+- Fixed the frontend authorization flow with an explicit active Super Admin override and normalized role matching.
+- Verification: frontend type-check and production build pass; backend authorization remains enforced independently.
+### 2026-12-21 - Correct pending Loan Applications sidebar badge
+- Root cause: the Loan Applications navigation badge was bound to `loan-approvals/count`, which only counts `pending_approval` and `awaiting_approval` records.
+- Added a database-backed application count covering all statuses treated as pending by the Loan Applications page.
+- Verification: frontend lint/build and backend regression tests required after this patch.
+### 2026-12-21 - Prevent demo customer directory flash
+- Root cause: the customer page used `INITIAL_CUSTOMERS_LIST` whenever the server response was temporarily empty, so mock data appeared before the real directory.
+- Removed that fallback and added database loading/empty states.
+- Verification: frontend lint and production build required after this patch.
+### 2026-12-21 - Restore visible pending application badge
+- The badge was blank when the new count request failed before the backend reload completed.
+- Added a safe list-based fallback so the badge returns without showing an unrelated approval count.
+### 2026-12-21 - Live customer directory updates
+- Added database refresh on page entry, window focus and a 10-second polling interval.
+- Added a manual refresh control for immediate customer registration visibility.
+
+### 2026-12-22 - Registration and onboarding reference redesign
+- Reworked the existing `/register` presentation into the approved two-column onboarding layout while retaining the seven-stage API workflow and conditional fields.
+- Step 1 now contains account creation only; later stages retain save/resume, with passwords excluded from onboarding drafts.
+- Verification: `npm.cmd run lint` -> passed; `npm.cmd run build` -> passed with the existing large-chunk warning.
+### 2026-12-22 - Registration action sizing refinement
+- Reduced the primary registration action to a content-sized desktop button with a clearer label, while retaining full-width touch sizing on mobile.
+- Revalidated frontend lint and production build after the refinement.
+### 2026-12-22 - KYC pending badge count
+- Added a lightweight permission-protected KYC summary endpoint and wired it to the admin navigation badge and KYC summary cards.
+- Verification: `python -m pytest tests/test_kyc_management.py -q` -> 3 passed; frontend lint and production build passed.
+### 2026-12-22 - KYC badge state synchronization
+- Connected the confirmed KYC page summary back to the sidebar state, added refresh-on-focus/interval/status-change behavior, and applied the global branch scope.
+- The badge now hides only for a confirmed zero count and never displays a dash as a successful response.
+### 2026-12-22 - KYC badge compact sizing
+- Reduced the pending-count badge typography and padding so large counts fit neatly beside the KYC Management label.
+
+### 2026-12-22 - Operational loan recovery module
+- [x] Added additive recovery case, activity and promise tables with Alembic migration `u7v8w9x0y1z2_recovery_operations.py`.
+- [x] Added protected overdue queue/detail APIs. Overdue balances are derived from active-loan instalments whose due date has passed and whose confirmed allocations leave an unpaid balance; pending/unverified repayments do not reduce arrears.
+- [x] Added automatic idempotent case opening and resolution when the derived overdue state changes, with branch scope enforcement and recovery permissions.
+- [x] Replaced the `/admin/loan-recovery` placeholder with a live dashboard, ageing chart, filters, overdue queue, case drawer, follow-up notes and promises to pay.
+- [ ] Institution policy still needs to approve grace periods, default thresholds, penalty rules, escalation SLAs, restructuring, waivers, legal recovery and expense workflows before those controls are enabled. The current module does not invent or post those financial rules.
+- Verification: `python -m alembic upgrade head` passed; `python -m pytest -q` passed (17 tests); `frontend` `npm.cmd run lint` passed. Vite build was blocked by an environment `EPERM` while creating its temporary config file; browser UAT remains required.
+
+### 2026-12-22 - KYC queue performance and badge stability
+- [x] Replaced per-customer KYC queue payload construction with bulk review, check, document and reviewer reads. The queue no longer creates missing review/check records while listing customers.
+- [x] Removed the duplicate KYC summary request from the queue page; the queue response is now the single source for its summary cards.
+- [x] Preserved the last confirmed sidebar badge count through transient errors and aborted refreshes, instead of clearing it and making the badge disappear.
+- Verification: direct local bulk-payload benchmark processed 856 customers in 0.925 seconds; `python -m pytest -q` passed (17 tests); frontend lint and Vite production build passed.
+
+### 2026-12-22 - Loan Recovery runtime route fix
+- [x] Added an explicit `/api/v1/admin/loan-recovery/summary` route before the numeric case-detail route so summary requests cannot be parsed as a case ID.
+- [x] Restarted the stale local backend listener on port 8000; the live OpenAPI now exposes the recovery queue, summary, detail and action endpoints.
+
+### 2026-12-22 - Compact loan approval queue layout
+- [x] Reduced approval queue table typography, letter spacing and cell padding for a denser scan-friendly layout.
+- [x] Removed the approval-only table's forced minimum width, added a fixed table layout and truncated long values so the queue fits without a bottom scrollbar.
+- Verification: frontend `npm.cmd run lint` passed; Vite production build passed with the existing large-chunk warning.
+
+### 2026-12-22 - System audit and production-readiness controls
+- [x] Added `doc/SystemAudit.md`, `doc/SecurityAudit.md`, `doc/AccountingConfiguration.md`, `doc/FinancialStatementConfiguration.md`, `doc/PostgreSQLValidation.md`, `doc/BackupAndDisasterRecovery.md`, `doc/DeploymentGuide.md`, `doc/UserAcceptanceTesting.md`, `doc/EndToEndTesting.md` and `doc/ProductionReadiness.md`.
+- [x] Added accounting readiness, GL integrity and derived trial-balance endpoints plus `/admin/accounting/settings` navigation.
+- [x] Added a non-null journal source uniqueness index and production configuration guards for PostgreSQL, secure cookies and field encryption.
+- [x] Improved bank reconciliation suggestions with reference/customer/loan/date/amount scoring and manual amount validation.
+- Verification: backend `python -m pytest -q` -> 19 passed; Alembic upgrade -> passed on SQLite smoke DB; frontend lint/build -> passed. PostgreSQL, backup/restore, provider sandboxes and browser UAT remain outstanding.

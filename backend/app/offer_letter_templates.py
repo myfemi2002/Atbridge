@@ -16,6 +16,7 @@ ALLOWED_VARIABLES = (
     "repayment_source", "repayment_frequency", "collateral_details", "signatory_name",
     "signatory_designation", "offer_validity", "customer_signature", "acceptance_date", "witness_name",
     "witness_signature", "witness_date", "witness_address",
+    "customer_reference", "customer_address", "loan_reference", "loan_product_name", "original_loan_amount", "disbursement_date", "maturity_date", "settlement_date", "settlement_reference", "total_principal_repaid", "total_interest_paid", "total_amount_repaid", "outstanding_balance", "settlement_type", "authorised_signatory", "document_reference",
 )
 
 

@@ -74,6 +74,30 @@ export interface AdminCustomerDetail {
   summary: { active_loans: number; outstanding_balance: string; total_repaid: string; profile_completion: number; kyc_status: string };
   deletion_eligibility: { applications: number; loans: number; repayments: number; disbursements: number; journal_lines: number; outstanding_balance: string; archive_allowed: boolean; permanent_deletion_allowed: boolean; reason: string };
 }
+export interface KycQueueRow {
+  id: number;
+  customer: { id: number; name: string; email: string; phone?: string | null; reference?: string | null };
+  category?: string | null;
+  status: string;
+  submitted_at: string;
+  assigned_reviewer?: { id: number; name?: string; email?: string; role?: string } | null;
+  branch?: string | null;
+  progress: { completed: number; required: number; percent: number };
+  documents: Array<{ id: number; document_type: string; original_name: string; status: string }>;
+}
+export interface KycDashboardResponse { items: KycQueueRow[]; total: number; summary: { total: number; pending: number; under_review: number; verified: number; additional_information: number; rejected: number; reverification_required: number } }
+export type KycSummary = KycDashboardResponse['summary'];
+export interface KycReportResponse { items: KycQueueRow[]; total: number; summary: KycDashboardResponse['summary']; by_category: Record<string, number>; by_branch: Record<string, number>; }
+export interface KycReviewDetail extends KycQueueRow {
+  profile: Record<string, string | number | boolean | null | undefined>;
+  requested_information?: string | null;
+  reviewed_at?: string | null;
+  information_requests?: Array<{ id: number; reason: string; status: string; response_note?: string | null; created_at: string; responded_at?: string | null }>;
+  history?: Array<{ id: number; action: string; from_status?: string | null; to_status?: string | null; reason?: string | null; created_at: string; actor_id?: number | null }>;
+  checks: Array<{ id: number; requirement_code: string; label: string; status: string; mandatory?: boolean; verification_method?: string; evidence_required?: boolean; requirement_version?: number; evidence_note?: string | null; reviewed_by_id?: number | null; reviewed_at?: string | null }>;
+  documents: Array<{ id: number; document_type: string; original_name: string; mime_type: string; size_bytes: number; status: string; version?: number; created_at: string; reviewed_by_id?: number | null; reviewed_at?: string | null; review_comment?: string | null; expires_at?: string | null }>;
+}
+export interface KycRequirement { id: number; code: string; name: string; description: string; category_code: string; requirement_type: string; mandatory: boolean; accepted_document_types: string[]; verification_method: string; status: string; version: number; applicable_product_ids?: number[]; evidence_requirements?: string[]; validity_days?: number | null; reverification_days?: number | null; effective_from?: string | null; effective_to?: string | null; published_by_id?: number | null; published_at?: string | null; created_at: string; updated_at: string; }
 export interface ReferenceOption { id?: number; code?: string; name: string; state_id?: number; }
 
 export interface LoanProduct {
@@ -233,6 +257,71 @@ export interface ApiLoan {
   installments: ApiInstallment[];
 }
 
+export interface SettlementSummary {
+  total_settled_loans: number;
+  settled_today: number;
+  settled_this_month: number;
+  total_principal_recovered: string;
+  total_interest_recovered: string;
+  total_fees_recovered: string;
+  normal_settlements: number;
+  early_settlements: number;
+  recovery_settlements: number;
+  pending_closure: number;
+}
+
+export interface SettlementRow {
+  id: number;
+  reference: string;
+  loan_id: number;
+  loan_reference?: string | null;
+  customer_id: number;
+  customer_name: string;
+  customer_reference?: string | null;
+  phone?: string | null;
+  product_id?: number | null;
+  product_name: string;
+  branch?: string | null;
+  original_principal: string;
+  principal_repaid: string;
+  interest_repaid: string;
+  fees_repaid: string;
+  penalties_repaid: string;
+  total_repaid: string;
+  excess_payment: string;
+  outstanding_balance: string;
+  settlement_type: 'normal' | 'early' | 'recovery' | string;
+  status: string;
+  settlement_date: string;
+  statement_status: string;
+  clearance_status: string;
+  validation: Array<{ code?: string; status?: string; detail?: string; [key: string]: unknown }>;
+  calculation: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface SettlementRequest {
+  id: number;
+  reference: string;
+  loan_id: number;
+  customer_id: number;
+  proposed_settlement_date: string;
+  status: string;
+  quoted_amount?: string | null;
+  quote_expires_at?: string | null;
+  reason?: string | null;
+  created_at: string;
+  loan_reference?: string | null;
+  customer_name?: string;
+}
+
+export interface SettlementDetail extends SettlementRow {
+  loan: ApiLoan | null;
+  installments: ApiInstallment[];
+  repayments: RepaymentDashboardRow[];
+  documents: Array<{ id: number; reference: string; document_type: string; status: string; generated_at: string }>;
+}
+
 export interface CustomerDashboardTransaction {
   date: string;
   reference: string;
@@ -379,17 +468,20 @@ function csrfToken(): string | undefined {
   return document.cookie.split('; ').find((item) => item.startsWith('atbridge_csrf='))?.split('=')[1];
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+type ApiRequestInit = RequestInit & { suppressAuthExpiryRedirect?: boolean };
+
+async function request<T>(path: string, init: ApiRequestInit = {}): Promise<T> {
   const method = (init.method ?? 'GET').toUpperCase();
   const headers = new Headers(init.headers);
+  const { suppressAuthExpiryRedirect, ...fetchInit } = init;
   if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
     const csrf = csrfToken();
     if (csrf) headers.set('X-CSRF-Token', decodeURIComponent(csrf));
   }
-  const response = await fetch(`${API_URL}${path}`, { ...init, headers, credentials: 'include' });
+  const response = await fetch(`${API_URL}${path}`, { ...fetchInit, headers, credentials: 'include' });
   if (!response.ok) {
-    if (response.status === 401 && !path.startsWith('/api/v1/auth/')) {
+    if (response.status === 401 && !suppressAuthExpiryRedirect && !path.startsWith('/api/v1/auth/')) {
       window.dispatchEvent(new CustomEvent('atbridge:auth-expired', {
         detail: { admin: window.location.pathname.startsWith('/admin') },
       }));
@@ -430,7 +522,11 @@ export function updateOnboarding(payload: {
 }
 
 export function getOnboarding() {
-  return request<OnboardingState>('/api/v1/customer/onboarding');
+  // A new visitor opens onboarding before an account exists. The endpoint
+  // correctly returns 401 in that case, but it must not redirect the visitor
+  // away from the registration form. Authenticated users still receive their
+  // saved onboarding state normally.
+  return request<OnboardingState>('/api/v1/customer/onboarding', { suppressAuthExpiryRedirect: true });
 }
 
 export function saveOnboardingDraft(step: number, data: Record<string, unknown>) {
@@ -602,6 +698,10 @@ export function archiveAdminCreditAssessmentConfiguration(id: number) {
 
 export function fetchAdminApprovalCount() {
   return request<{ count: number }>('/api/v1/admin/loan-approvals/count');
+}
+
+export function fetchAdminApplicationCount() {
+  return request<{ count: number }>('/api/v1/admin/loan-applications/count');
 }
 
 export function fetchCurrentUser() {
@@ -875,6 +975,105 @@ export function fetchAdminLoans() {
   return request<ApiLoan[]>('/api/v1/loans');
 }
 
+export interface AccountingSummary {
+  total_posted_journals: number;
+  pending_journal_reviews: number;
+  total_debit_entries: string;
+  total_credit_entries: string;
+  unbalanced_exceptions: number;
+  reconciliation_exceptions: number;
+  open_periods: number;
+  last_posting_date?: string | null;
+}
+export interface LedgerAccount {
+  id: number;
+  code: string;
+  name: string;
+  account_type: string;
+  parent_id?: number | null;
+  description?: string;
+  normal_balance: string;
+  branch?: string | null;
+  posting_allowed: boolean;
+  active: boolean;
+  debit_total: string;
+  credit_total: string;
+  balance: string;
+}
+export interface AccountingJournalLine { id: number; account_id: number; account_code?: string | null; account_name?: string | null; loan_id?: number | null; debit: string; credit: string; }
+export interface AccountingJournal { id: number; reference: string; description: string; source_type: string; source_id: string; status: string; posting_date?: string | null; branch?: string | null; created_at: string; posted_at?: string | null; total_debit: string; total_credit: string; lines: AccountingJournalLine[]; }
+export interface AccountingMapping { id: number; event_key: string; version: number; debit_account_id: number; credit_account_id: number; status: string; description?: string; approved_by_id?: number | null; created_at?: string; }
+export interface AccountingPeriod { id: number; reference: string; year: number; month: number; starts_on: string; ends_on: string; status: string; closed_at?: string | null; }
+export interface BankAccount { id: number; reference: string; name: string; bank_name: string; masked_account_number: string; account_type: string; branch?: string | null; ledger_account_id: number; active: boolean; }
+export interface BankReconciliationCandidate { id: number; reference: string; amount: string; payment_date?: string | null; exact_reference: boolean; loan_reference?: string | null; customer_reference?: string | null; customer_name?: string | null; confidence?: string; match_score?: number; reasons?: string[]; }
+export interface BankReconciliationRow { id: number; date: string; value_date?: string | null; reference?: string | null; description: string; amount: string; status: string; reference_matches?: Array<{ type: string; reference: string }>; candidates: BankReconciliationCandidate[]; confidence: string; }
+export interface BankReconciliationResponse { total_imported: number; matched: number; suggested: number; unmatched: number; duplicates: number; transactions: BankReconciliationRow[]; }
+export interface AccountingReadinessCheck { key: string; label: string; status: string; detail: string; }
+export interface AccountingReadiness { ready: boolean; status: string; blocking_count: number; checks: AccountingReadinessCheck[]; }
+export interface AccountingIntegrityReport { generated_at: string; posted_journals: number; unbalanced_journals: Array<Record<string, string | number>>; missing_source_transactions: Array<Record<string, string | number>>; potential_duplicate_journals: Array<Record<string, string | number>>; invalid_account_references: Array<Record<string, string | number>>; unposted_financial_events: Array<Record<string, string | number>>; subledger_discrepancies: Array<Record<string, string>>; correction_policy: string; }
+export interface AccountingTrialBalanceRow { account_id: number; code: string; name: string; account_type: string; debit_movement: string; credit_movement: string; closing_debit: string; closing_credit: string; normal_balance: string; }
+export interface AccountingTrialBalance { status: string; opening_balances_available: boolean; date_from?: string | null; date_to?: string | null; branch?: string | null; rows: AccountingTrialBalanceRow[]; total_debit: string; total_credit: string; }
+
+export function fetchAccountingSummary() { return request<AccountingSummary>('/api/v1/admin/accounting/summary'); }
+export function fetchAccountingReadiness() { return request<AccountingReadiness>('/api/v1/admin/accounting/readiness'); }
+export function fetchAccountingIntegrity() { return request<AccountingIntegrityReport>('/api/v1/admin/accounting/integrity'); }
+export function fetchAccountingTrialBalance(params: { date_from?: string; date_to?: string; branch?: string } = {}) { const query = new URLSearchParams(); Object.entries(params).forEach(([key, value]) => { if (value) query.set(key, value); }); return request<AccountingTrialBalance>(`/api/v1/admin/accounting/trial-balance${query.toString() ? `?${query}` : ''}`); }
+export function fetchAccountingAccounts() { return request<LedgerAccount[]>('/api/v1/admin/accounting/accounts'); }
+export function fetchAccountingJournals() { return request<AccountingJournal[]>('/api/v1/admin/accounting/journals'); }
+export function fetchAccountingMappings() { return request<AccountingMapping[]>('/api/v1/admin/accounting/mappings'); }
+export function fetchAccountingPeriods() { return request<AccountingPeriod[]>('/api/v1/admin/accounting/periods'); }
+export function fetchAccountingBankAccounts() { return request<BankAccount[]>('/api/v1/admin/accounting/bank-accounts'); }
+export function fetchAccountingReconciliation() { return request<BankReconciliationResponse>('/api/v1/admin/accounting/reconciliation'); }
+export function createAccountingAccount(payload: { code: string; name: string; account_type: string; parent_id?: number | null; description?: string; normal_balance?: string; branch?: string | null; posting_allowed?: boolean }) { return request<LedgerAccount>('/api/v1/admin/accounting/accounts', { method: 'POST', body: JSON.stringify(payload) }); }
+export function reviewAccountingReconciliation(id: number, payload: { action: 'match' | 'reject'; source_id?: string; notes?: string }) { return request<{ id: number; status: string }>(`/api/v1/admin/accounting/reconciliation/${id}/review`, { method: 'POST', body: JSON.stringify(payload) }); }
+
+export function fetchAdminSettlementSummary() {
+  return request<SettlementSummary>('/api/v1/admin/settled-loans/summary');
+}
+
+export function fetchAdminSettlements(filters: { q?: string; settlement_type?: string; status_filter?: string; date_from?: string; date_to?: string; skip?: number; limit?: number } = {}) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => { if (value !== undefined && value !== '') params.set(key, String(value)); });
+  return request<{ items: SettlementRow[]; total: number; summary: SettlementSummary }>(`/api/v1/admin/settled-loans${params.toString() ? `?${params.toString()}` : ''}`);
+}
+
+export function fetchAdminSettlement(id: number) {
+  return request<SettlementDetail>(`/api/v1/admin/settled-loans/${id}`);
+}
+
+export function fetchAdminSettlementRequests(status?: string) {
+  return request<SettlementRequest[]>(`/api/v1/admin/settled-loans/requests${status ? `?status_filter=${encodeURIComponent(status)}` : ''}`);
+}
+
+export function reconcileAdminSettlements() {
+  return request<{ assessed: number; finalized: number }>('/api/v1/admin/settled-loans/reconcile', { method: 'POST', body: JSON.stringify({}) });
+}
+
+export function createSettlementRequest(payload: { loan_id: number; proposed_settlement_date: string; reason: string }) {
+  return request<SettlementRequest>('/api/v1/admin/settled-loans/requests', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function fetchCustomerSettledLoans() {
+  return request<SettlementRow[]>('/api/v1/customer/settled-loans');
+}
+
+export function fetchCustomerSettlement(id: number) {
+  return request<SettlementDetail>(`/api/v1/customer/settled-loans/${id}`);
+}
+
+export function createCustomerSettlementRequest(payload: { loan_id: number; proposed_settlement_date: string; reason: string }) {
+  return request<SettlementRequest>('/api/v1/customer/settlement-requests', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+async function downloadSettlementFile(path: string) {
+  const response = await fetch(`${API_URL}${path}`, { credentials: 'include' });
+  if (!response.ok) throw new ApiError(response.status, 'Unable to download settlement statement');
+  return response.blob();
+}
+
+export function downloadAdminSettlementStatement(id: number) { return downloadSettlementFile(`/api/v1/admin/settled-loans/${id}/statement`); }
+export function downloadCustomerSettlementStatement(id: number) { return downloadSettlementFile(`/api/v1/customer/settled-loans/${id}/statement`); }
+
 export function disburseAdminApplication(applicationId: number, idempotencyKey: string) {
   return request<ApiLoan>(`/api/v1/admin/loan-applications/${applicationId}/disburse`, { method: 'POST', body: JSON.stringify({ idempotency_key: idempotencyKey }) });
 }
@@ -973,8 +1172,11 @@ export function fetchRepaymentDetails(loanId: number) { return request<Repayment
 export async function downloadRepaymentReceipt(id: number) { const response = await fetch(`${API_URL}/api/v1/admin/repayments/${id}/receipt`, { credentials: 'include' }); if (!response.ok) throw new ApiError(response.status, 'Unable to download receipt'); return response.blob(); }
 
 export interface RepaymentImportBatch { id: number; reference: string; filename: string; file_type?: string; branch?: string | null; status: string; total_rows: number; valid_rows: number; invalid_rows: number; duplicate_rows: number; posted_rows: number; total_amount: string; valid_amount: string; uploaded_by?: string; created_at?: string; errors?: Array<{ row_number: number; loan_reference?: string; message: string }>; rows?: Array<Record<string, unknown>>; }
-export interface CollectionAgent { id: number; name: string; email: string; phone?: string | null; active: boolean; assigned_loans: number; confirmed_collections: string; verified_remittances: string; unremitted: string; }
+export interface CollectionAgent { id: number; name: string; email: string; phone?: string | null; active: boolean; agent_reference?: string | null; branch?: string | null; authorized_branches?: string[]; supervisor_id?: number | null; assigned_loans: number; confirmed_collections: string; verified_remittances: string; unremitted: string; }
 export interface CollectionAssignment { id: number; agent_id: number; agent_name: string; customer_name?: string | null; loan_id?: number | null; loan_reference?: string | null; branch?: string | null; collection_area?: string | null; expected_amount: string; status: string; assigned_at: string; }
+export interface CollectionDashboard { date: string; assigned_customers: number; assigned_loans: number; expected_today: string; actual_today: string; outstanding_today: string; pending_verifications: number; collections_this_week: string; collections_this_month: string; unremitted_funds: string; pending_remittances: number; verified_remittances: string; performance_percent: string; }
+export interface AssignedCollectionCustomer { assignment_id: number; customer_id: number; customer_name: string; customer_reference: string; phone?: string | null; loan_id?: number; loan_reference?: string | null; loan_product?: string | null; repayment_frequency?: string | null; outstanding_balance: string; next_repayment_date?: string | null; amount_due: string; overdue_amount: string; collection_status: string; branch?: string | null; }
+export interface CollectionHistoryRow { id: number; reference: string; customer_name: string; loan_reference?: string | null; amount: string; payment_method: string; payment_date: string; status: string; verification_status: string; receipt_reference?: string | null; }
 
 export function downloadRepaymentImportTemplate() { return fetch(`${API_URL}/api/v1/admin/repayments/import-template`, { credentials: 'include' }).then(async (response) => { if (!response.ok) throw new ApiError(response.status, 'Unable to download import template'); return response.blob(); }); }
 export function previewRepaymentImport(file: File) { const body = new FormData(); body.append('file', file); return request<RepaymentImportBatch & { rows: Array<Record<string, unknown>> }>('/api/v1/admin/repayments/imports/preview', { method: 'POST', body }); }
@@ -998,6 +1200,44 @@ export function fetchCollectionReport() { return request<{ count: number; total:
 export function fetchRepaymentSettings() { return request<Record<string, unknown>>('/api/v1/admin/repayments/settings'); }
 export function updateRepaymentSettings(payload: Record<string, unknown>) { return request<Record<string, unknown>>('/api/v1/admin/repayments/settings', { method: 'PUT', body: JSON.stringify(payload) }); }
 
+export interface RecoveryCaseRow {
+  id: number;
+  reference: string;
+  loan_id: number;
+  loan_reference: string;
+  customer_id: number;
+  customer_name: string;
+  customer_reference?: string | null;
+  phone?: string | null;
+  product_name: string;
+  branch?: string | null;
+  overdue_amount: string;
+  days_overdue: number;
+  earliest_due_date: string;
+  overdue_installments: Array<{ number: number; due_date: string; amount: string; status: string }>;
+  outstanding_balance: string;
+  status: string;
+  assigned_officer?: { id: number; name: string } | null;
+  opened_at?: string | null;
+}
+export interface RecoverySummary { overdue_loans: number; overdue_amount: string; active_cases: number; promises_to_pay: number; recovered_this_month: string; recovery_rate: string; aging: Record<string, number>; as_of: string; recovery_rate_definition?: string; }
+export interface RecoveryQueueResponse { items: RecoveryCaseRow[]; total: number; summary: RecoverySummary; }
+export interface RecoveryCaseDetail extends RecoveryCaseRow { installments: Array<Record<string, unknown>>; activities: Array<{ id: number; activity_type: string; outcome?: string | null; remarks: string; next_follow_up_date?: string | null; created_at: string }>; promises: Array<{ id: number; promised_amount: string; promised_date: string; status: string; remarks: string; created_at: string }>; }
+export function fetchLoanRecovery(params: { q?: string; status?: string; branch?: string; aging?: string; skip?: number; limit?: number; signal?: AbortSignal } = {}) { const query = new URLSearchParams(); if (params.q) query.set('q', params.q); if (params.status) query.set('status_filter', params.status); if (params.branch) query.set('branch', params.branch); if (params.aging) query.set('aging', params.aging); if (params.skip !== undefined) query.set('skip', String(params.skip)); if (params.limit !== undefined) query.set('limit', String(params.limit)); return request<RecoveryQueueResponse>(`/api/v1/admin/loan-recovery${query.toString() ? `?${query}` : ''}`, { cache: 'no-store', signal: params.signal }); }
+export function fetchLoanRecoveryCase(id: number) { return request<RecoveryCaseDetail>(`/api/v1/admin/loan-recovery/${id}`); }
+export function addLoanRecoveryActivity(id: number, payload: { activity_type: string; outcome?: string; remarks: string; next_follow_up_date?: string }) { return request<RecoveryCaseDetail>(`/api/v1/admin/loan-recovery/${id}/activities`, { method: 'POST', body: JSON.stringify(payload) }); }
+export function addLoanRecoveryPromise(id: number, payload: { promised_amount: string; promised_date: string; remarks: string }) { return request<RecoveryCaseDetail>(`/api/v1/admin/loan-recovery/${id}/promises`, { method: 'POST', body: JSON.stringify(payload) }); }
+export interface AdminRole { id: number; code: string; name: string; description: string; permission_ids: number[]; is_active: boolean; is_system: boolean; created_at?: string; }
+export interface AdminStaffDetail { user: ApiUser; profile?: { staff_reference: string; job_designation?: string | null; employment_status: string } | null; roles: AdminRole[]; }
+export function fetchAdminStaff() { return request<AdminStaffDetail[]>('/api/v1/admin/staff'); }
+export function fetchAdminRoles() { return request<AdminRole[]>('/api/v1/admin/roles'); }
+export function assignAdminStaffRoles(staffId: number, roleIds: number[]) { return request<AdminStaffDetail>(`/api/v1/admin/staff/${staffId}/roles`, { method: 'PATCH', body: JSON.stringify({ role_ids: roleIds }) }); }
+export function fetchEligibleCollectionStaff() { return request<Array<{ id: number; name: string; email: string; phone?: string | null; role: string }>>('/api/v1/admin/collections/eligible-staff'); }
+export function fetchCollectionDashboard(collectionDate?: string) { return request<CollectionDashboard>(`/api/v1/admin/collections/dashboard${collectionDate ? `?collection_date=${encodeURIComponent(collectionDate)}` : ''}`); }
+export function fetchAssignedCollectionCustomers() { return request<AssignedCollectionCustomer[]>('/api/v1/admin/collections/assigned-customers'); }
+export function fetchCollectionHistory() { return request<CollectionHistoryRow[]>('/api/v1/admin/collections/history'); }
+export function fetchCollectionReceipts() { return request<Array<{ id: number; reference: string; receipt_reference?: string | null; amount: string; payment_date: string; status: string; loan_id: number }>>('/api/v1/admin/collections/receipts'); }
+
 export function saveThemeConfiguration(payload: { name: string; light: Record<string, string>; dark: Record<string, string>; published: boolean }) {
   return request('/api/v1/admin/theme', { method: 'POST', body: JSON.stringify(payload) });
 }
@@ -1007,8 +1247,46 @@ export function fetchAdminDashboard() {
 }
 
 export function fetchAdminCustomers() {
-  return request<ApiUser[]>('/api/v1/admin/customers');
+  return request<ApiUser[]>('/api/v1/admin/customers', { cache: 'no-store' });
 }
+
+export function fetchAdminKyc(params: { q?: string; status?: string; category?: string; branch?: string; reviewer_id?: number | null; date_from?: string; date_to?: string; missing_documents?: boolean; verification_method?: string; skip?: number; limit?: number; signal?: AbortSignal } = {}) {
+  const query = new URLSearchParams();
+  if (params.q) query.set('q', params.q);
+  if (params.status) query.set('status_filter', params.status);
+  if (params.category) query.set('category', params.category);
+  if (params.branch) query.set('branch', params.branch);
+  if (params.reviewer_id) query.set('reviewer_id', String(params.reviewer_id));
+  if (params.date_from) query.set('date_from', params.date_from);
+  if (params.date_to) query.set('date_to', params.date_to);
+  if (params.missing_documents) query.set('missing_documents', 'true');
+  if (params.verification_method) query.set('verification_method', params.verification_method);
+  if (params.skip !== undefined) query.set('skip', String(params.skip));
+  if (params.limit !== undefined) query.set('limit', String(params.limit));
+  return request<KycDashboardResponse>(`/api/v1/admin/kyc${query.toString() ? `?${query}` : ''}`, { cache: 'no-store', signal: params.signal });
+}
+export function fetchAdminKycSummary(params: { branch?: string; signal?: AbortSignal } = {}) {
+  const query = params.branch ? `?branch=${encodeURIComponent(params.branch)}` : '';
+  return request<KycSummary>(`/api/v1/admin/kyc/summary${query}`, { cache: 'no-store', signal: params.signal });
+}
+
+export function fetchAdminKycReview(customerId: number) { return request<KycReviewDetail>(`/api/v1/admin/kyc/${customerId}`); }
+export function fetchAdminKycReviewers() { return request<Array<{ id: number; name: string; email: string; role: string }>>('/api/v1/admin/kyc/reviewers'); }
+export function assignAdminKycReviewer(customerId: number, reviewerId: number | null) { return request<KycReviewDetail>(`/api/v1/admin/kyc/${customerId}/assign`, { method: 'POST', body: JSON.stringify({ reviewer_id: reviewerId }) }); }
+export function reviewAdminKycCheck(customerId: number, checkId: number, payload: { status: string; evidence_note: string }) { return request<KycReviewDetail>(`/api/v1/admin/kyc/${customerId}/checks/${checkId}`, { method: 'PATCH', body: JSON.stringify(payload) }); }
+export function requestAdminKycInformation(customerId: number, reason: string) { return request<KycReviewDetail>(`/api/v1/admin/kyc/${customerId}/request-information`, { method: 'POST', body: JSON.stringify({ reason }) }); }
+export function decideAdminKyc(customerId: number, status: 'verified' | 'rejected' | 'pending', reason: string) { return request<KycReviewDetail>(`/api/v1/admin/kyc/${customerId}/decision`, { method: 'POST', body: JSON.stringify({ status, reason }) }); }
+export function requestAdminKycReverification(customerId: number, reason: string) { return request<KycReviewDetail>(`/api/v1/admin/kyc/${customerId}/reverify`, { method: 'POST', body: JSON.stringify({ reason }) }); }
+export function reviewAdminKycDocument(documentId: number, payload: { status: string; reason?: string; expires_at?: string | null }) { return request(`/api/v1/admin/kyc/documents/${documentId}`, { method: 'PATCH', body: JSON.stringify(payload) }); }
+export function fetchAdminKycRequirements() { return request<KycRequirement[]>('/api/v1/admin/kyc/configuration'); }
+export function fetchAdminKycReports(params: { status?: string; category?: string; branch?: string; reviewer_id?: number | null; date_from?: string; date_to?: string } = {}) { const query = new URLSearchParams(); if (params.status) query.set('status_filter', params.status); if (params.category) query.set('category', params.category); if (params.branch) query.set('branch', params.branch); if (params.reviewer_id) query.set('reviewer_id', String(params.reviewer_id)); if (params.date_from) query.set('date_from', params.date_from); if (params.date_to) query.set('date_to', params.date_to); return request<KycReportResponse>(`/api/v1/admin/kyc/reports${query.toString() ? `?${query}` : ''}`, { cache: 'no-store' }); }
+export function adminKycReportExportUrl(params: { status?: string; category?: string; branch?: string; reviewer_id?: number | null; date_from?: string; date_to?: string } = {}) { const query = new URLSearchParams(); if (params.status) query.set('status_filter', params.status); if (params.category) query.set('category', params.category); if (params.branch) query.set('branch', params.branch); if (params.reviewer_id) query.set('reviewer_id', String(params.reviewer_id)); if (params.date_from) query.set('date_from', params.date_from); if (params.date_to) query.set('date_to', params.date_to); return `${API_URL}/api/v1/admin/kyc/reports/export${query.toString() ? `?${query}` : ''}`; }
+export function createAdminKycRequirement(payload: Omit<KycRequirement, 'id' | 'version' | 'created_at' | 'updated_at'>) { return request<KycRequirement>('/api/v1/admin/kyc/configuration', { method: 'POST', body: JSON.stringify(payload) }); }
+export function updateAdminKycRequirement(id: number, payload: Omit<KycRequirement, 'id' | 'version' | 'created_at' | 'updated_at'>) { return request<KycRequirement>(`/api/v1/admin/kyc/configuration/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }); }
+export function fetchAdminKycRequirementVersions(id: number) { return request<Array<{ id: number; version: number; snapshot: Record<string, unknown>; changed_by_id?: number | null; created_at: string }>>(`/api/v1/admin/kyc/configuration/${id}/versions`); }
+
+export function fetchCustomerKyc() { return request<KycReviewDetail | { status: string; review: null; message: string }>('/api/v1/customer/kyc'); }
+export function resubmitCustomerKyc(note: string) { return request<KycReviewDetail>('/api/v1/customer/kyc/resubmit', { method: 'POST', body: JSON.stringify({ note }) }); }
 
 export function fetchAdminCustomer(customerId: number) {
   return request<AdminCustomerDetail>(`/api/v1/admin/customers/${customerId}`);

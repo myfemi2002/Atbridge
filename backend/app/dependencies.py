@@ -62,7 +62,8 @@ LEGACY_ROLE_PERMISSIONS: dict[str, set[str]] = {
         "applications.view", "applications.review", "applications.adjust_interest",
         "applications.forward_for_approval", "applications.request_correction", "credit_assessment.view", "credit_assessment.view_financial", "credit_assessment.assess", "credit_assessment.recalculate", "credit_assessment.review", "credit_assessment.report",
     },
-    "compliance_officer": {"applications.view", "applications.review", "applications.request_correction"},
+    "compliance_officer": {"applications.view", "applications.review", "applications.request_correction", "kyc.dashboard.view", "kyc.queue.view", "kyc.customer.view", "kyc.review", "kyc.assign", "kyc.documents.view", "kyc.documents.download", "kyc.documents.verify", "kyc.documents.reject", "kyc.identity.view_sensitive", "kyc.request_information", "kyc.approve", "kyc.reject", "kyc.reverify", "kyc.configuration.view", "kyc.configuration.manage", "kyc.configuration.publish", "kyc.reports.view", "kyc.reports.export", "kyc.audit.view"},
+    "kyc_officer": {"customers.view", "kyc.dashboard.view", "kyc.queue.view", "kyc.customer.view", "kyc.review", "kyc.assign", "kyc.documents.view", "kyc.documents.download", "kyc.documents.verify", "kyc.documents.reject", "kyc.identity.view_sensitive", "kyc.request_information", "kyc.approve", "kyc.reject", "kyc.reverify", "kyc.reports.view", "kyc.audit.view"},
     "approving_officer": {
         "applications.view", "applications.review", "applications.adjust_interest",
         "applications.forward_for_approval", "applications.request_correction",
@@ -70,7 +71,7 @@ LEGACY_ROLE_PERMISSIONS: dict[str, set[str]] = {
         "credit_assessment.view", "credit_assessment.view_financial", "credit_assessment.review", "credit_assessment.override", "credit_assessment.report",
     },
     "accountant": {"loan_disbursements.view", "loan_disbursements.execute", "active_loans.view", "repayments.view", "repayments.record", "repayments.verify", "repayments.import", "repayments.confirm_import", "repayments.record_remittance", "repayments.verify_remittance", "repayments.reconcile_funds", "repayments.reports", "repayments.export", "repayments.settings", "settled_loans.view"},
-    "recovery_officer": {"applications.view", "repayments.view", "loan_recovery.view", "settled_loans.view"},
+    "recovery_officer": {"applications.view", "repayments.view", "loan_recovery.view", "loan_recovery.manage", "settled_loans.view"},
     "collection_agent": {"applications.view", "repayments.view", "repayments.record", "repayments.record_remittance", "loan_recovery.view", "settled_loans.view"},
     "management": {"applications.view", "loan_approvals.view", "loan_offers.view"},
 }

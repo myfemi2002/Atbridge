@@ -1,12 +1,12 @@
 from calendar import monthrange
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 import secrets
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .models import LedgerAccount, JournalEntry, JournalLine, LoanInstallment
+from .models import AccountingPeriod, LedgerAccount, JournalEntry, JournalLine, LoanInstallment
 
 MONEY = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -121,11 +121,20 @@ def ledger_accounts(db: Session) -> dict[str, LedgerAccount]:
 
 
 def post_balanced_entry(db: Session, *, source_type: str, source_id: str, description: str, actor_id: int | None, lines: list[tuple[LedgerAccount, Decimal, Decimal, int | None]]) -> JournalEntry:
+    existing = db.scalar(select(JournalEntry).where(JournalEntry.source_type == source_type, JournalEntry.source_id == source_id, JournalEntry.status == "posted").order_by(JournalEntry.id.desc()))
+    if existing:
+        return existing
     debit_total = money(sum((Decimal(debit) for _, debit, _, _ in lines), ZERO))
     credit_total = money(sum((Decimal(credit) for _, _, credit, _ in lines), ZERO))
     if debit_total != credit_total or debit_total <= ZERO:
         raise ValueError("Journal entry must be balanced and positive")
-    entry = JournalEntry(reference=f"JRN-{secrets.token_hex(6).upper()}", source_type=source_type, source_id=source_id, description=description, created_by_id=actor_id)
+    if any(not account.active or not account.posting_allowed for account, _, _, _ in lines):
+        raise ValueError("All journal accounts must be active and posting-enabled")
+    posting_date = date.today().isoformat()
+    closed_period = db.scalar(select(AccountingPeriod).where(AccountingPeriod.starts_on <= posting_date, AccountingPeriod.ends_on >= posting_date, AccountingPeriod.status == "closed"))
+    if closed_period:
+        raise ValueError("The current accounting period is closed")
+    entry = JournalEntry(reference=f"JRN-{secrets.token_hex(6).upper()}", source_type=source_type, source_id=source_id, description=description, status="posted", posting_date=posting_date, posted_at=datetime.now(timezone.utc), created_by_id=actor_id)
     db.add(entry)
     db.flush()
     for account, debit, credit, loan_id in lines:

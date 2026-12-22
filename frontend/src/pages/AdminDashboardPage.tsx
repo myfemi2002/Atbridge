@@ -3,7 +3,7 @@ import { useApp } from '../context/AppContext';
 import { PROPERTY_LISTINGS, formatNaira } from '../data/finserveData';
 import { AdminSection, ThemeModePreference } from '../types';
 import { AdminThemeManager } from '../components/AdminThemeManager';
-import { ApiError, archiveAdminCustomer, changeAdminLoanProductStatus, createAdminLoanProduct, fetchAdminApplications, fetchAdminApprovalCount, fetchAdminCustomers, fetchAdminDashboard, fetchAdminLoanProducts, fetchCurrentUser, AdminDashboardMetrics, ApiUser, CustomerLoanApplication, LoanProduct } from '../lib/api';
+import { ApiError, archiveAdminCustomer, changeAdminLoanProductStatus, createAdminLoanProduct, fetchAdminApplications, fetchAdminApplicationCount, fetchAdminApprovalCount, fetchAdminCustomers, fetchAdminDashboard, fetchAdminKycSummary, fetchAdminLoanProducts, fetchCurrentUser, AdminDashboardMetrics, ApiUser, CustomerLoanApplication, KycSummary, LoanProduct } from '../lib/api';
 import { AdminCustomerDetailsPage } from './AdminCustomerDetailsPage';
 import { CreateLoanProductModal, LoanProductFormState, LoanProductManagementModal } from '../components/CreateLoanProductModal';
 import { AdminLoanApplicationsPage, AdminLoanOverviewPage, AdminLoanProductDetailsPage, AdminLoanProductsPage, AdminLoanUnavailablePage } from './AdminLoanPages';
@@ -17,8 +17,14 @@ import { AdminCreditAssessmentPage } from './AdminCreditAssessmentPage';
 import { AdminCreditAssessmentSettingsPage } from './AdminCreditAssessmentSettingsPage';
 import { AdminRepaymentDetailsPage, AdminRepaymentsPage } from './AdminRepaymentsPage';
 import { AdminBulkRepaymentsPage, AdminCollectionAgentsPage, AdminRepaymentReconciliationPage, AdminRepaymentRemittancesPage, AdminRepaymentReportsPage, AdminRepaymentSettingsPage } from './AdminRepaymentOperationsPage';
+import { AdminCollectionWorkspacePage } from './AdminCollectionWorkspacePage';
+import { AdminLoanRecoveryPage } from './AdminLoanRecoveryPage';
+import { AdminSettledLoansPage } from './AdminSettledLoansPage';
+import { AdminStaffManagementPage } from './AdminStaffManagementPage';
+import { AdminKycPage, AdminKycQueueState, DEFAULT_ADMIN_KYC_QUEUE_STATE } from './AdminKycPage';
+import { AdminAccountingPage } from './AdminAccountingPage';
 import { Pagination } from '../components/Pagination';
-import { canAccess } from '../lib/authorization';
+import { canAccess, isSuperAdmin } from '../lib/authorization';
 
 const loanStatusLabel = (status: string) => {
   const labels: Record<string, string> = {
@@ -44,6 +50,7 @@ export const AdminDashboardPage: React.FC = () => {
     adminSection,
     adminCustomerId,
     adminCustomerEdit,
+    adminKycCustomerId,
     adminLoanProductId,
     adminLoanApplicationId,
     adminLoanId,
@@ -59,7 +66,6 @@ export const AdminDashboardPage: React.FC = () => {
     auditTrail,
     kycQueue,
     withdrawalQueue,
-    customersList,
     approveKyc,
     rejectKyc,
     approveWithdrawal,
@@ -75,6 +81,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [serverDashboard, setServerDashboard] = useState<AdminDashboardMetrics | null>(null);
   const [serverCustomers, setServerCustomers] = useState<ApiUser[]>([]);
+  const [customersLoading, setCustomersLoading] = useState(false);
   const [openCustomerMenu, setOpenCustomerMenu] = useState<string | null>(null);
   const [customerMenuPosition, setCustomerMenuPosition] = useState<{ top: number; left: number } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string; reference: string } | null>(null);
@@ -85,6 +92,9 @@ export const AdminDashboardPage: React.FC = () => {
   const [staffUser, setStaffUser] = useState<ApiUser | null>(null);
   const [permissionsReady, setPermissionsReady] = useState(false);
   const [approvalCount, setApprovalCount] = useState<number | null>(null);
+  const [pendingApplicationCount, setPendingApplicationCount] = useState<number | null>(null);
+  const [pendingKycSummaryCount, setPendingKycSummaryCount] = useState<number | null>(null);
+  const pendingKycCountRequest = React.useRef<AbortController | null>(null);
   const [applicationQuery, setApplicationQuery] = useState('');
   const [applicationProductFilter, setApplicationProductFilter] = useState('all');
   const [applicationStatusFilter, setApplicationStatusFilter] = useState('all');
@@ -92,6 +102,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [customerPage, setCustomerPage] = useState(1);
   const [kycPage, setKycPage] = useState(1);
   const [withdrawalPage, setWithdrawalPage] = useState(1);
+  const [kycQueueState, setKycQueueState] = useState<AdminKycQueueState>(DEFAULT_ADMIN_KYC_QUEUE_STATE);
   const [newProduct, setNewProduct] = useState<LoanProductFormState>({ name: '', slug: '', min_amount: '50000', max_amount: '500000', annual_rate: '24', term_months: '6', description: '' });
   const [savingProduct, setSavingProduct] = useState(false);
   const [createProductModalOpen, setCreateProductModalOpen] = useState(false);
@@ -103,16 +114,77 @@ export const AdminDashboardPage: React.FC = () => {
   const refreshApprovalCount = () => {
     fetchAdminApprovalCount().then((result) => setApprovalCount(result.count)).catch(() => undefined);
   };
+  const refreshPendingApplicationCount = () => {
+    fetchAdminApplicationCount()
+      .then((result) => setPendingApplicationCount(result.count))
+      .catch(() => {
+        // Keep the navigation badge usable while an older backend process is
+        // restarting and does not yet expose the dedicated count endpoint.
+        fetchAdminApplications()
+          .then((applications) => {
+            const pendingStatuses = ['submitted', 'resubmitted', 'pending_approval', 'awaiting_approval'];
+            setPendingApplicationCount(applications.filter((application) => pendingStatuses.includes(application.status)).length);
+          })
+          .catch(() => setPendingApplicationCount(null));
+      });
+  };
+  const refreshPendingKycCount = React.useCallback(() => {
+    pendingKycCountRequest.current?.abort();
+    const controller = new AbortController();
+    pendingKycCountRequest.current = controller;
+    fetchAdminKycSummary({ branch: branchFilter === 'All Branches (6)' ? undefined : branchFilter.startsWith('Lagos HQ') ? 'Lagos HQ' : branchFilter, signal: controller.signal })
+      .then((summary) => {
+        if (!controller.signal.aborted) setPendingKycSummaryCount(summary.pending);
+      })
+      .catch((error) => {
+        // Keep the last confirmed count visible during transient reloads or
+        // an aborted request; an error is not proof that the count is zero.
+        if (error?.name !== 'AbortError') return;
+      });
+  }, [branchFilter]);
+  const handleKycSummaryChange = React.useCallback((summary: KycSummary) => {
+    setPendingKycSummaryCount(summary.pending);
+  }, []);
+
+  const refreshCustomers = React.useCallback(async (showLoading = false) => {
+    if (showLoading) setCustomersLoading(true);
+    try {
+      const customers = await fetchAdminCustomers();
+      setServerCustomers(customers);
+    } catch {
+      setServerCustomers([]);
+    } finally {
+      if (showLoading) setCustomersLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     fetchCurrentUser().then((user) => {
       setStaffUser(user);
     }).catch(() => undefined).finally(() => setPermissionsReady(true));
     refreshApprovalCount();
-    const handleApprovalQueueRefresh = () => refreshApprovalCount();
+    refreshPendingApplicationCount();
+    const handleApprovalQueueRefresh = () => {
+      refreshApprovalCount();
+      refreshPendingApplicationCount();
+    };
     window.addEventListener('atbridge:approval-queue-refresh', handleApprovalQueueRefresh);
     return () => window.removeEventListener('atbridge:approval-queue-refresh', handleApprovalQueueRefresh);
   }, []);
+
+  useEffect(() => {
+    refreshPendingKycCount();
+    const refresh = () => refreshPendingKycCount();
+    const interval = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('atbridge:kyc-queue-refresh', refresh);
+    return () => {
+      window.clearInterval(interval);
+      pendingKycCountRequest.current?.abort();
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('atbridge:kyc-queue-refresh', refresh);
+    };
+  }, [refreshPendingKycCount]);
 
   useEffect(() => {
     if (adminSection !== 'dashboard') return;
@@ -126,8 +198,17 @@ export const AdminDashboardPage: React.FC = () => {
 
   useEffect(() => {
     if (!['dashboard', 'customers'].includes(adminSection)) return;
-    fetchAdminCustomers().then(setServerCustomers).catch(() => setServerCustomers([]));
-  }, [adminSection]);
+    if (adminSection !== 'customers') return;
+    setServerCustomers([]);
+    void refreshCustomers(true);
+    const refreshInterval = window.setInterval(() => { void refreshCustomers(); }, 10000);
+    const handleWindowFocus = () => { void refreshCustomers(); };
+    window.addEventListener('focus', handleWindowFocus);
+    return () => {
+      window.clearInterval(refreshInterval);
+      window.removeEventListener('focus', handleWindowFocus);
+    };
+  }, [adminSection, refreshCustomers]);
 
   useEffect(() => {
     if (adminSection !== 'loans') return;
@@ -254,8 +335,14 @@ export const AdminDashboardPage: React.FC = () => {
   const [tellerAcct, setTellerAcct] = useState('0123456789');
   const [tellerAmt, setTellerAmt] = useState('50000');
 
-  const pendingKycCount = serverDashboard?.pending_kyc;
-  const can = (permission: string) => permissionsReady && Boolean(staffUser && canAccess(staffUser, permission));
+  const pendingKycCount = pendingKycSummaryCount ?? serverDashboard?.pending_kyc;
+  // Super Admin is a trusted role-level override. Do not make the complete
+  // Loan Management section depend on a hydrated permission-row response;
+  // backend endpoints still enforce the same role/permission rules.
+  const hasFullAdminAccess = Boolean(staffUser && (isSuperAdmin(staffUser) || staffUser.permissions?.includes('*')));
+  const can = (permission: string) => Boolean(
+    staffUser && (hasFullAdminAccess || (permissionsReady && canAccess(staffUser, permission)))
+  );
   const requiredPermissions: Partial<Record<AdminSection, string[]>> = {
     'loan-products': ['loan_products.view'],
     'loan-product-create': ['loan_products.create'],
@@ -290,16 +377,34 @@ export const AdminDashboardPage: React.FC = () => {
     'repayment-reports': ['repayments.reports'],
     'repayment-settings': ['repayments.settings'],
     'repayment-detail': ['repayments.view'],
+    'collection-dashboard': ['collections.dashboard.view'],
+    'collection-assigned-customers': ['collections.customers.view'],
+    'collection-daily': ['collections.customers.view'],
+    'collection-record': ['collections.record'],
+    'collection-history': ['collections.history.view'],
+    'collection-receipts': ['collections.receipts.view'],
+    'collection-my-remittances': ['collections.remittances.view', 'collections.remittances.create'],
+    'collection-performance': ['collections.performance.view'],
     'loan-recovery': ['loan_recovery.view'],
     'settled-loans': ['settled_loans.view'],
+    gl: ['accounting.journals.view'],
+    reports: ['accounting.reports.view'],
+    'accounting-settings': ['accounting.audit.view'],
   };
   const sectionPermissions = requiredPermissions[adminSection] ?? [];
-  const sectionAllowed = !permissionsReady || Boolean(staffUser && (sectionPermissions.length === 0 || sectionPermissions.some((permission) => canAccess(staffUser, permission))));
+  const sectionAllowed = !permissionsReady || Boolean(
+    staffUser && (hasFullAdminAccess || sectionPermissions.length === 0 || sectionPermissions.some((permission) => canAccess(staffUser, permission)))
+  );
   useEffect(() => {
     if (!permissionsReady || !staffUser || adminCustomerId || sectionAllowed) return;
     pushToast('You do not have permission to access this admin module.', 'warning');
     setAdminSection('dashboard');
   }, [adminCustomerId, permissionsReady, pushToast, sectionAllowed, setAdminSection, staffUser]);
+  useEffect(() => {
+    if (!permissionsReady || !staffUser || adminSection !== 'dashboard') return;
+    const collectionOnly = staffUser.role === 'collection_agent' && Boolean(staffUser.permissions?.includes('collections.dashboard.view'));
+    if (collectionOnly) setAdminSection('collection-dashboard');
+  }, [adminSection, permissionsReady, setAdminSection, staffUser]);
   const loanNavigation: Array<[AdminSection, string, string, string]> = [
     ['loan-products', 'Loan Products', 'layers', 'loan_products.view'],
     ['offer-letter-templates', 'Manage Template', 'description', 'loan_offers.manage_templates'],
@@ -314,8 +419,18 @@ export const AdminDashboardPage: React.FC = () => {
     ['settled-loans', 'Settled Loans', 'task_alt', 'settled_loans.view'],
   ];
   const visibleLoanNavigation = loanNavigation.filter(([, , , permission]) => can(permission));
+  const collectionNavigation: Array<[AdminSection, string, string, string]> = [
+    ['collection-assigned-customers', 'Assigned Customers', 'group', 'collections.customers.view'],
+    ['collection-daily', 'Daily Collections', 'today', 'collections.customers.view'],
+    ['collection-record', 'Record Collection', 'payments', 'collections.record'],
+    ['collection-history', 'Collection History', 'history', 'collections.history.view'],
+    ['collection-receipts', 'Payment Receipts', 'receipt_long', 'collections.receipts.view'],
+    ['collection-my-remittances', 'My Remittances', 'account_balance', 'collections.remittances.view'],
+    ['collection-performance', 'Performance Reports', 'insights', 'collections.performance.view'],
+  ];
+  const visibleCollectionNavigation = collectionNavigation.filter(([, , , permission]) => can(permission));
   const visibleApprovalNavigation = can('loan_approvals.view');
-  const pendingLoanCount = can('loan_approvals.view') ? (approvalCount ?? serverDashboard?.pending_applications) : undefined;
+  const pendingLoanCount = can('applications.view') ? (pendingApplicationCount ?? undefined) : undefined;
   const pendingWithdrawalCount: number | undefined = undefined;
   const dashboardMoney = (value: string | undefined) => (value === undefined ? '—' : formatNaira(Number(value), 0));
 
@@ -336,30 +451,19 @@ export const AdminDashboardPage: React.FC = () => {
   }, [serverDashboard, searchQuery]);
 
   const filteredCustomers = useMemo(() => {
-    if (serverCustomers.length > 0) {
-      return serverCustomers.map((customer) => ({
-        id: String(customer.id),
-        name: `${customer.first_name} ${customer.last_name}`,
-        phone: customer.phone ?? customer.email,
-        accountNumber: customer.profile?.customer_reference ?? `CUS-${customer.id}`,
-        branch: 'Server directory',
-        balance: 0,
-        status: customer.is_active ? 'Active' : 'Inactive',
-      })).filter((customer) => {
-        const haystack = `${customer.name} ${customer.phone} ${customer.accountNumber}`.toLowerCase();
-        return !searchQuery.trim() || haystack.includes(searchQuery.toLowerCase());
-      });
-    }
-    return customersList.filter((c) => {
-      const matchBranch = branchFilter === 'All Branches (6)' || c.branch === branchFilter;
-      const matchQuery =
-        !searchQuery.trim() ||
-        c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        c.accountNumber.includes(searchQuery) ||
-        c.phone.includes(searchQuery);
-      return matchBranch && matchQuery;
+    return serverCustomers.map((customer) => ({
+      id: String(customer.id),
+      name: `${customer.first_name} ${customer.last_name}`,
+      phone: customer.phone ?? customer.email,
+      accountNumber: customer.profile?.customer_reference ?? `CUS-${customer.id}`,
+      branch: 'Server directory',
+      balance: 0,
+      status: customer.is_active ? 'Active' : 'Inactive',
+    })).filter((customer) => {
+      const haystack = `${customer.name} ${customer.phone} ${customer.accountNumber}`.toLowerCase();
+      return !searchQuery.trim() || haystack.includes(searchQuery.toLowerCase());
     });
-  }, [customersList, serverCustomers, branchFilter, searchQuery]);
+  }, [serverCustomers, searchQuery]);
 
   const filteredLoanApplications = useMemo(() => {
     const query = applicationQuery.trim().toLowerCase();
@@ -434,6 +538,8 @@ export const AdminDashboardPage: React.FC = () => {
     dashboard: 'Institutional Dashboard',
     customers: 'All Customers',
     kyc: 'KYC Management',
+    'kyc-settings': 'KYC Configuration',
+    'kyc-reports': 'KYC Reports',
     transactions: 'Transactions Ledger',
     teller: 'Teller Operations',
     'savings-thrift': 'Savings & Thrift',
@@ -471,11 +577,20 @@ export const AdminDashboardPage: React.FC = () => {
     'repayment-reports': 'Collection Reports',
     'repayment-settings': 'Repayment Settings',
     'repayment-detail': 'Repayment Details',
+    'collection-dashboard': 'Collection Dashboard',
+    'collection-assigned-customers': 'Assigned Customers',
+    'collection-daily': 'Daily Collections',
+    'collection-record': 'Record Collection',
+    'collection-history': 'Collection History',
+    'collection-receipts': 'Payment Receipts',
+    'collection-my-remittances': 'My Remittances',
+    'collection-performance': 'Collection Performance',
     'loan-recovery': 'Loan Recovery',
     'settled-loans': 'Settled Loans',
     property: 'Property Financing',
     gl: 'General Ledger',
     reports: 'Reports & Audit',
+    'accounting-settings': 'Accounting Setup',
     staff: 'Staff & Roles',
     settings: 'System Settings',
     appearance: 'Appearance & Theme',
@@ -537,9 +652,11 @@ export const AdminDashboardPage: React.FC = () => {
             </span>
             <span>KYC Management</span>
           </span>
-          <span className="px-1.5 py-0.5 rounded-sm bg-gold-95 dark:bg-gold-30 text-gold-30 dark:text-gold-95 font-label text-label-sm tabular-nums">
-            {pendingKycCount}
-          </span>
+          {pendingKycCount !== null && pendingKycCount !== undefined && pendingKycCount > 0 && (
+            <span className="min-w-6 px-1 py-0.5 rounded-sm bg-gold-95 dark:bg-gold-30 text-gold-30 dark:text-gold-95 font-label text-[10px] leading-3 font-semibold text-center tabular-nums">
+              {pendingKycCount.toLocaleString('en-NG')}
+            </span>
+          )}
         </button>
       </div>
 
@@ -637,6 +754,13 @@ export const AdminDashboardPage: React.FC = () => {
           <span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span><span>Assessment Configuration</span></span>
         </button>}
       </div>}
+      {visibleCollectionNavigation.length > 0 && <div className="flex flex-col gap-1">
+        <span className="px-2.5 font-label text-label-sm text-[var(--color-admin-sidebar-muted)] opacity-80" role="heading" aria-level={2}>COLLECTION MANAGEMENT</span>
+        <button type="button" onClick={() => { setAdminSection('collection-dashboard'); setMobileMenuOpen(false); }} className={navClass('collection-dashboard')}>
+          <span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">dashboard</span><span>Collection Dashboard</span></span>
+        </button>
+        {visibleCollectionNavigation.map(([section, label, icon]) => <button key={section} type="button" onClick={() => { setAdminSection(section); setMobileMenuOpen(false); }} className={navClass(section)}><span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">{icon}</span><span>{label}</span></span></button>)}
+      </div>}
       {visibleApprovalNavigation && <div className="flex flex-col gap-1">
         <span className="px-2.5 font-label text-label-sm text-[var(--color-admin-sidebar-muted)] opacity-80" role="heading" aria-level={2}>
           APPROVAL WORKFLOW
@@ -680,9 +804,22 @@ export const AdminDashboardPage: React.FC = () => {
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
               summarize
             </span>
-            <span>Reports &amp; Audit</span>
+          <span>Reports &amp; Audit</span>
           </span>
         </button>
+        {can('accounting.audit.view') && <button
+          type="button"
+          onClick={() => {
+            setAdminSection('accounting-settings');
+            setMobileMenuOpen(false);
+          }}
+          className={navClass('accounting-settings')}
+        >
+          <span className="flex items-center gap-2.5">
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span>
+            <span>Accounting Setup</span>
+          </span>
+        </button>}
       </div>
 
       <div className="flex flex-col gap-1">
@@ -1272,13 +1409,24 @@ export const AdminDashboardPage: React.FC = () => {
             <section className="flex flex-col gap-gutter-md">
               <div className="flex items-center justify-between">
                 <h1 className="font-headline text-headline-md">All Customers Directory</h1>
-                <button
-                  type="button"
-                  onClick={() => setAdminSection('dashboard')}
-                  className="font-label text-label-sm text-[var(--color-link)] hover:underline"
-                >
-                  Back to Overview
-                </button>
+                <div className="flex items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={() => void refreshCustomers(true)}
+                    disabled={customersLoading}
+                    className="inline-flex items-center gap-1.5 rounded border px-3 py-2 font-label text-label-sm text-[var(--color-link)] disabled:opacity-60"
+                  >
+                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">refresh</span>
+                    {customersLoading ? 'Refreshing…' : 'Refresh'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAdminSection('dashboard')}
+                    className="font-label text-label-sm text-[var(--color-link)] hover:underline"
+                  >
+                    Back to Overview
+                  </button>
+                </div>
               </div>
               <div className="fs-card border overflow-x-auto">
                 <table className="w-full text-left border-collapse">
@@ -1293,7 +1441,19 @@ export const AdminDashboardPage: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-light-outline dark:divide-dark-outline">
-                    {visibleCustomers.map((c) => (
+                    {customersLoading ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-10 text-center font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Loading customers from the database…
+                        </td>
+                      </tr>
+                    ) : visibleCustomers.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-10 text-center font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          {searchQuery.trim() ? 'No customers match your search.' : 'No customers have been registered yet.'}
+                        </td>
+                      </tr>
+                    ) : visibleCustomers.map((c) => (
                       <tr key={c.id} className="fs-table-row">
                         <td className="px-4 py-3">
                           <p className="font-title text-title-md">{c.name}</p>
@@ -1366,7 +1526,10 @@ export const AdminDashboardPage: React.FC = () => {
             );
           })()}
 
-          {adminSection === 'kyc' && (
+          {['kyc', 'kyc-settings', 'kyc-reports'].includes(adminSection) && (
+            <AdminKycPage customerId={adminKycCustomerId} mode={adminSection as 'kyc' | 'kyc-settings' | 'kyc-reports'} queueState={kycQueueState} onQueueStateChange={setKycQueueState} onSummaryChange={handleKycSummaryChange} globalBranch={branchFilter === 'All Branches (6)' ? undefined : branchFilter.startsWith('Lagos HQ') ? 'Lagos HQ' : branchFilter} />
+          )}
+          {false && adminSection === 'kyc' && (
             <section className="flex flex-col gap-gutter-md">
               <div className="flex items-center justify-between">
                 <h1 className="font-headline text-headline-md">KYC Verification Queue</h1>
@@ -1456,8 +1619,10 @@ export const AdminDashboardPage: React.FC = () => {
           {adminSection === 'repayment-reports' && <AdminRepaymentReportsPage can={can} />}
           {adminSection === 'repayment-settings' && <AdminRepaymentSettingsPage can={can} />}
           {adminSection === 'repayment-detail' && adminLoanId && <AdminRepaymentDetailsPage loanId={adminLoanId} can={can} />}
-          {adminSection === 'loan-recovery' && <AdminLoanUnavailablePage title="Loan Recovery" description="Recovery operations are reserved for the approved collections phase." />}
-          {adminSection === 'settled-loans' && <AdminLoanUnavailablePage title="Settled Loans" description="Settled-loan reporting is not yet enabled in the current operational scope." />}
+          {adminSection.startsWith('collection-') && <AdminCollectionWorkspacePage active={adminSection} />}
+          {adminSection === 'staff' && <AdminStaffManagementPage />}
+          {adminSection === 'loan-recovery' && <AdminLoanRecoveryPage />}
+          {adminSection === 'settled-loans' && <AdminSettledLoansPage />}
 
           {false && (
             <section className="flex flex-col gap-6 pb-8">
@@ -1650,11 +1815,12 @@ export const AdminDashboardPage: React.FC = () => {
 
           {adminSection === 'appearance' && <AdminThemeManager />}
 
+          {adminSection === 'gl' && <AdminAccountingPage />}
+          {adminSection === 'reports' && <AdminAccountingPage reportsOnly />}
+          {adminSection === 'accounting-settings' && <AdminAccountingPage settingsOnly />}
+
           {(adminSection === 'savings-thrift' ||
             adminSection === 'property' ||
-            adminSection === 'gl' ||
-            adminSection === 'reports' ||
-            adminSection === 'staff' ||
             adminSection === 'settings') && (
             <section className="fs-card border p-gutter-lg flex flex-col gap-gutter-md">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1782,39 +1948,6 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
               )}
 
-              {adminSection === 'reports' && (
-                <div className="flex flex-col gap-gutter-sm pt-2 border-t border-light-outline dark:border-dark-outline">
-                  <h2 className="font-title text-title-md">Institutional &amp; Theme Audit Trail</h2>
-                  <div className="w-full overflow-x-auto rounded border border-light-outline dark:border-dark-outline">
-                    <table className="w-full text-left border-collapse">
-                      <thead className="fs-table-header border-b">
-                        <tr>
-                          <th className="px-3 py-2.5 font-label text-label-sm">Timestamp</th>
-                          <th className="px-3 py-2.5 font-label text-label-sm">Actor</th>
-                          <th className="px-3 py-2.5 font-label text-label-sm">Action</th>
-                          <th className="px-3 py-2.5 font-label text-label-sm">Details</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-light-outline dark:divide-dark-outline">
-                        {auditTrail.slice(0, 10).map((entry) => (
-                          <tr key={entry.id} className="fs-table-row">
-                            <td className="px-3 py-2.5 font-mono text-mono-sm whitespace-nowrap">
-                              {entry.timestamp}
-                            </td>
-                            <td className="px-3 py-2.5 font-label text-label-sm whitespace-nowrap">
-                              {entry.actor}
-                            </td>
-                            <td className="px-3 py-2.5 font-label text-label-sm text-[var(--color-primary)] whitespace-nowrap">
-                              {entry.action}
-                            </td>
-                            <td className="px-3 py-2.5 font-body text-body-md">{entry.details}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
             </section>
           )}
           </div>

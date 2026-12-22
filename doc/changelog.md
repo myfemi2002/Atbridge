@@ -1,5 +1,104 @@
 # Changelog
 
+## 2026-12-22 - Settlement completion and accounting foundation
+
+### Added
+- Added policy-versioned settlement quotation records, approval gates, refund controls and collateral-release workflow records.
+- Added clearance-letter generation from an approved `clearance_letter` template, private storage, hash metadata and permission-checked admin/customer downloads.
+- Added configurable chart-of-accounts fields, journal status/posting controls, accounting periods, mapping versions and bank statement import/reconciliation records.
+- Added live admin Accounting & General Ledger and Reports & Audit surfaces for ledger balances, journal status, account setup and reconciliation review.
+
+### Financial integrity
+- Settlement closure still requires verified authoritative zero balances; no settlement discount, waiver, refund or account mapping is invented.
+- Bank imports remain unposted until a reviewer matches them to an existing repayment; the import path cannot create a second repayment.
+- Manual journals cannot directly alter loan subledger balances and cannot post into a closed or missing accounting period.
+
+### Verification
+- Existing SQLite database upgraded successfully with the additive accounting/reconciliation migration.
+- Backend tests: 17 passed; frontend lint/typecheck and production build passed.
+- Formal financial statements, production account codes, mappings, PostgreSQL verification and browser UAT remain approval-dependent.
+
+## 2026-12-22 - Settled Loans and Closure Records
+
+### Added
+- Added settlement, early-settlement request and settlement-document persistence with an additive Alembic migration.
+- Added admin summary, searchable directory, detail validation, request review, zero-balance reconciliation and PDF statement endpoints.
+- Added customer settled-loan history and statement download integration.
+
+### Financial integrity
+- Settlement creation requires zero authoritative principal/interest/installment charges and no pending repayment verification.
+- Confirmed repayment posting is the automatic settlement trigger; reversed repayments reopen the record and audit the correction.
+- Early-settlement pricing is not fabricated: it remains a balance-based quote until an institution-approved policy is configured. Clearance letters remain disabled until an approved template is available.
+
+### Verification
+- `python -m alembic upgrade head` passed on local SQLite.
+- `python -m py_compile backend/app/main.py backend/app/models.py backend/app/schemas.py` passed.
+- `python -m pytest -q` passed: 17 tests.
+- `npm.cmd run build -- --configLoader runner` passed.
+
+## 2026-12-22 - Operational Loan Recovery
+
+### Added
+- Added database-backed recovery cases, follow-up activities and promises to pay.
+- Added protected overdue queue and case detail APIs with branch scope and recovery permissions.
+- Added automatic case synchronization from due unpaid instalments and confirmed repayment allocations.
+- Replaced the admin Loan Recovery placeholder with live cards, ageing chart, filters, queue actions and case follow-up forms.
+
+### Financial integrity
+- The recovery module does not create repayment records or alter loan balances. Existing repayment posting remains the only allocation path.
+- Pending/unverified repayments are excluded from overdue reduction.
+- Grace periods, default thresholds, penalties, restructuring and waivers remain disabled until institution policy is approved.
+
+### Verification
+- `python -m alembic upgrade head` passed on the local SQLite smoke database.
+- `python -m pytest -q` passed: 17 tests.
+- `frontend` `npm.cmd run lint` passed. Vite build requires rerun outside the current temporary-file `EPERM` restriction.
+
+## 2026-12-22 - KYC Queue Performance and Badge Stability
+
+### Fixed
+- Removed the KYC queue N+1 query pattern by building list rows from bulk database reads.
+- Removed duplicate summary loading on the KYC page.
+- Prevented the KYC navigation badge from disappearing during transient summary failures or aborted refreshes.
+
+### Verification
+- Local bulk payload benchmark: 856 customers in 0.925 seconds.
+- `python -m pytest -q`: 17 passed.
+- `frontend` `npm.cmd run lint` and `npm.cmd run build -- --configLoader runner` passed.
+
+## 2026-12-22 - Loan Recovery Runtime Route Fix
+
+### Fixed
+- Added the missing recovery summary endpoint and ordered it before the dynamic numeric case route.
+- Restarted the stale local backend process so `/admin/loan-recovery` uses the current API implementation instead of returning 404.
+
+## 2026-12-21 - Unauthenticated onboarding entry fix
+
+### Fixed
+- The registration page no longer treats the expected unauthenticated onboarding-state response as an expired session.
+- New visitors can remain on `/register` and create an account; authenticated customers still restore saved onboarding data when available.
+
+### Verification
+- `npm.cmd run lint` passed.
+- `npm.cmd run build` passed; the existing Vite large-chunk warning remains.
+
+## 2026-12-20 - Unified staff and collection operations
+
+### Added
+- Added `CollectionAgentProfile` and additive Alembic migration `q3r4s5t6u7v8_unified_collection_staff.py` so collection responsibility links to an existing staff account without duplicate credentials.
+- Added granular `collections.*` permissions, configurable operational roles, a staff role-management screen and responsive collection workspace routes.
+- Added backend collection dashboard, assigned-customer, history and receipt APIs with assignment scope, idempotent repayment reuse and remittance liability controls.
+
+### Security and financial integrity
+- Collection agents no longer receive the previous broad application/repayment grants by default.
+- Agents cannot verify their own remittances or submit remittances above unremitted confirmed `agent_collection` funds.
+- Direct bank/POS payments are not counted as agent-held cash.
+
+### Verification
+- `python -m alembic upgrade head` passed on the local SQLite smoke database.
+- `python -m pytest -q` passed: 14 tests.
+- `npm.cmd run build` passed; the existing Vite large-chunk warning remains.
+
 ## 2026-12-11 - Immediate loan product availability
 
 ### Changed
@@ -463,3 +562,60 @@ Record factual project changes in reverse chronological order. This is a documen
 - `backend`: `python -m pytest -q` -> 11 passed, one existing Starlette/httpx deprecation warning.
 - `frontend`: `npm.cmd run lint` -> passed.
 - `frontend`: `npm.cmd run build -- --configLoader runner` -> passed; existing Vite config-loader deprecation and large-chunk warnings remain.
+## 2026-12-21 - Restore Super Admin Loan Management navigation
+
+- Fixed the Admin Dashboard sidebar so the Loan Management section cannot be hidden by a delayed or incomplete permission hydration response for an active Super Admin.
+- Super Admin now receives an explicit trusted-role override for all Loan Management links, including Loan Products, Loan Applications, Manage Template, Credit Assessment, Offer Letters, Disbursement, Active Loans, Interest Adjustment, Repayments, Loan Recovery and Settled Loans.
+- Normal staff accounts remain filtered by their individual permissions, and backend authorization remains the security boundary.
+- Normalized the frontend Super Admin role check to accept the canonical `super_admin` value consistently.
+## 2026-12-21 - Correct pending Loan Applications sidebar badge
+
+- Fixed the Loan Applications sidebar badge using the approval-queue count instead of the complete pending-application count.
+- Added the protected `/api/v1/admin/loan-applications/count` endpoint, counting `submitted`, `resubmitted`, `pending_approval` and `awaiting_approval` records from PostgreSQL.
+- The badge now uses the same pending status family shown by the Loan Applications page; the Loan Approvals count remains separate.
+## 2026-12-21 - Prevent demo customer directory flash
+
+- Removed the local demo-customer fallback from the Admin All Customers page.
+- The directory now renders only database-backed customer records, with an explicit loading state while `/api/v1/admin/customers` is being fetched.
+- Empty or failed database responses no longer display misleading demo customers.
+## 2026-12-21 - Restore visible pending application badge
+
+- Restored the numeric badge beside Loan Applications.
+- Added a frontend fallback that calculates the badge from the loaded application statuses if the dedicated count endpoint is temporarily unavailable during backend restart/reload.
+- The badge remains permission-aware and uses the same four pending statuses as the Loan Applications page.
+## 2026-12-21 - Live customer directory updates
+
+- The Admin All Customers directory now refreshes from PostgreSQL when opened, when the browser regains focus, and every 10 seconds while the page is open.
+- Added a manual Refresh button and disabled browser caching for the customer directory request.
+- Newly registered customers now appear automatically without requiring navigation away from the page.
+
+## 2026-12-21 - Database-backed KYC Management
+
+- Replaced the illustrative KYC queue with a protected, searchable and paginated database-backed queue with status summaries.
+- Added dedicated customer KYC review routes, reviewer assignment, checklist decisions, information requests and audited approval/rejection actions.
+- Added secure document review metadata and protected document review actions without exposing full NIN/BVN values.
+- Added additive KYC review/check/requirement tables and configurable KYC requirement management.
+
+## 2026-12-22 - Registration and onboarding UI redesign
+
+- Redesigned `/register` around the approved reference layout with a responsive progress sidebar, segmented seven-step indicator, two-column form card, branded navigation and support footer.
+- Preserved the existing registration, onboarding, conditional employment, document upload, review and submission API workflows.
+- Removed Save and Continue Later from Step 1; later stages retain secure save-and-resume behavior, excluding passwords from saved drafts.
+- Added password visibility controls, Nigerian phone formatting, explicit validation feedback, responsive mobile layout and dark-mode registration tokens.
+- Refined registration actions with a compact desktop button, clearer wording and full-width mobile behavior.
+- Added a lightweight KYC summary source so pending reviews appear in the admin badge and KYC cards even while the detailed queue is loading.
+- Synchronized the sidebar badge with the KYC page summary, global branch scope and KYC status-change refresh events; confirmed zero counts now hide the badge.
+- Reduced the KYC sidebar badge font and spacing for a compact fit.
+
+## 2026-12-22 - Compact loan approval queue
+
+- Reduced approval queue font size, letter spacing and row padding.
+- Changed the approval table to a fixed, content-width layout and truncated long values to prevent the bottom horizontal scrollbar.
+
+## 2026-12-22 - System audit and production-readiness controls
+
+- Added the system, security, accounting configuration, financial statement, PostgreSQL, backup, deployment, UAT, end-to-end and production-readiness documents.
+- Added accounting readiness, GL integrity and derived trial-balance APIs plus the `/admin/accounting/settings` route.
+- Added a source uniqueness safeguard for non-legacy financial journals and rejected unsafe production configuration combinations.
+- Improved reconciliation suggestions with scored reference/customer/loan/date/amount signals and prevented manual matches with mismatched amounts.
+- Verification: backend `python -m pytest -q` -> 19 passed; local Alembic upgrade, frontend lint and production build passed. PostgreSQL, backup/restore and browser UAT remain unverified.

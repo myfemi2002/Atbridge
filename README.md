@@ -65,3 +65,11 @@ Loan management now uses dedicated browser routes for the overview, product list
 The mandatory nine-step product wizard has been replaced by a single-page form at `/admin/loan-products/create`. It captures product information, amount limits, interest period, duration in days, repayment frequency, calculation method, optional processing fee, availability and collapsed advanced settings. Save Draft persists an unpublished product; Save & Publish performs the authorised publish/activate flow.
 
 Customer loan applications are available from `/dashboard/loans`. Administrators review applications at `/admin/loan-applications/:applicationId`, where a per-application interest rate can be proposed and independently approved. The approved rate is used to calculate the offer; it does not change the product default. Customers can review and accept issued offers from `/dashboard/loans`, after which authorised staff can record disbursement at `/admin/loan-disbursements`.
+
+## Unified collection operations
+
+Collection agents operate inside the existing staff administration portal. Existing staff accounts can be linked to a collection profile and assigned the configurable Collection Agent role; linking never creates a duplicate login or password store. Collection permissions and assignment scope are enforced by the backend, while the responsive collection workspace is available at `/admin/collections`. Staff role management is available at `/admin/staff`. See `doc/CollectionAgentManagement.md` for the workflow, permission model, testing URLs and outstanding production dependencies.
+
+## Production-readiness audit
+
+The current release is **not ready for production**. See `doc/SystemAudit.md`, `doc/SecurityAudit.md` and `doc/ProductionReadiness.md`. Local SQLite smoke tests and frontend checks pass, but PostgreSQL validation, backup/restore, approved accounting configuration, provider sandboxes and browser UAT remain outstanding. Finance staff can review the live readiness and read-only GL integrity checks at `/admin/accounting/settings`.

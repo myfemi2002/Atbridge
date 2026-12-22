@@ -2,6 +2,11 @@
 
 This file is the durable project context for coding agents. It contains requirements and decisions, not credentials or customer records. Update it as work progresses; do not treat assumptions as confirmed facts.
 
+## 2026-12-20 unified collection decision
+- Collection agents operate through the existing staff/admin login and portal. Do not create a separate agent portal, mobile app, authentication flow or password store.
+- Existing staff accounts can receive multiple roles through `UserRole`; collection-specific operational data belongs in `CollectionAgentProfile`.
+- Collection permissions are granular under `collections.*`; assignment scope and financial checks are backend-enforced. Customer repayment posting and agent remittance remain separate financial events.
+
 ## Confirmed from project discussions
 - Initial target: local government employees in Nigeria; lending must be extensible to other customers.
 - Existing lending platform reportedly includes applications, approval, disbursement, repayment and collections. These have not been independently verified in this documentation exercise.
@@ -51,6 +56,8 @@ This file is the durable project context for coding agents. It contains requirem
 - The project root has no Git metadata; source-rights/handover confirmation remains open. External KYC, bank/payment, credit bureau, payroll and messaging providers remain Not Configured.
 - Next: obtain approved launch scope/financial policies/credentials, configure the production field-encryption key and PostgreSQL, finish product/application document and timeline UI, add wallet/savings/thrift ledgers, complete staff permission-aware UI and staff-assisted activation/password delivery, and complete concurrency/browser/security acceptance tests.
 
+- 2026-12-22 audit: The repository now has a read-only accounting readiness/GL integrity surface at `/admin/accounting/settings`, scored bank-reconciliation suggestions, a partial unique journal-source index and production settings guards. Local evidence is 19 backend tests, Alembic upgrade, frontend lint and build. PostgreSQL, backup/restore, provider sandbox, finance approval and browser UAT are still open; the release classification is NOT READY.
+
 - 2026-12-13: Simplified pre-disbursement loan review around role permissions instead of individual assignment. `pending_approval` is now the shared approval queue state; `/auth/me` exposes effective permissions, and the frontend hides loan navigation entries the current staff user cannot access. Same-user application approval is allowed when the user has the approval permission. Historical assignment columns remain only to preserve legacy data.
 - 2026-12-13: Confirmed the active Super Admin account is `role=super_admin` and active in the local development database. Super Admin access is now a centralized trusted-role rule in backend authorization and is exposed as `is_super_admin` plus wildcard effective permissions. The frontend uses a shared authorization helper and never ties Loan Management visibility to operational record counts or dashboard-statistics success.
 - 2026-12-13: The approval queue is now sourced from all approval-stage statuses (`pending_approval`, legacy `awaiting_approval`, `under_review`, `approved`, and `rejected`). Pending counts use only the two awaiting-approval states. Forwarding is idempotent, and queue rendering does not fail when optional product/customer enrichment is unavailable.
@@ -69,6 +76,15 @@ This file is the durable project context for coding agents. It contains requirem
 
 ## Update template
 Date / task ID / actual change / decision or assumption / evidence (test, commit or document reference) / remaining blockers / next action. Never put credentials or real customer information here.
+
+## 2026-12-22 — Settled loans and closure records
+
+- Settlements are now derived only from confirmed/posted repayment allocations and current loan/installment outstanding balances. No synthetic settled-loan rows are inserted.
+- `LoanSettlement`, `SettlementRequest` and `SettlementDocument` plus migration `v8w9x0y1z2a3_settlement_records.py` back the admin and customer settlement surfaces.
+- Normal/recovery repayments trigger idempotent settlement assessment; repayment reversal reopens the associated settlement record and audits the correction.
+- Early-settlement requests deliberately expose the current balance basis and a `policy_status` of institutional policy not configured. Do not add a waiver, discount, fee or penalty without approved policy.
+- Clearance letters remain disabled until an approved template/issuance policy exists. Settlement statements are generated from persisted snapshots.
+- Evidence: `doc/LoanSettlement.md`; Alembic upgrade, 17 backend tests, Python compile and frontend production build passed locally. PostgreSQL and browser UAT remain unverified.
 
 ## 2026-12-11 — Loan management routes and activation
 
@@ -90,3 +106,25 @@ Date / task ID / actual change / decision or assumption / evidence (test, commit
 - Each offer version has one immutable document snapshot and SHA-256 digest in `loan_offer_documents`; files remain outside the public web root.
 - The supplied Service Connect fees, default, set-off, CRMS, insurance, witness and validity clauses are rendered in the preview template. `OFFER_LETTER_LIVE_ENABLED=false` remains the safe development default until legal confirmation.
 - Remaining production work is legal/compliance approval of Atbridge wording and configuration, plus a manual customer/admin browser acceptance check.
+
+## 2026-12-22 - Registration and onboarding reference redesign
+
+- The customer registration page uses a shared responsive shell for all seven stages: desktop progress sidebar, mobile compact layout, segmented progress, card-based forms and dark-mode tokens.
+- Registration account creation remains backend-backed; Nigerian phone input is presented with a `+234` prefix and normalized before submission.
+- Password fields are never included when an authenticated customer saves an onboarding draft.
+- Evidence: frontend typecheck and production build passed; browser click-level UAT remains a manual acceptance step.
+- The primary registration action is content-sized on desktop and remains full-width on mobile for easier touch interaction.
+- The admin KYC badge now reads from `/api/v1/admin/kyc/summary`; it is independent of the dashboard-only metrics request and remains available on `/admin/kyc`.
+- The KYC queue reports its authoritative summary to the parent admin shell, which refreshes it on focus, every 30 seconds, global branch changes and `atbridge:kyc-queue-refresh` events.
+- The sidebar KYC count badge uses compact 10px typography to fit beside the menu label without affecting the count logic.
+- The KYC queue endpoint uses bulk reads for reviews, checks, documents and assigned reviewers. Do not reintroduce `_kyc_customer_payload` into the list route because it is the detailed review payload and performs multiple per-customer queries.
+- The KYC sidebar badge keeps the last confirmed value when a refresh fails or is aborted; an unavailable request must not be treated as a confirmed zero.
+- When adding new backend routes, restart the local Uvicorn process if its OpenAPI document does not show them. The recovery summary path is explicitly registered before `/loan-recovery/{case_id}`.
+- Loan Recovery is now derived from the existing loan schedule and confirmed repayment allocation fields. A recovery case is an operational follow-up record, not a second balance ledger. The recovery rate shown in the dashboard is explicitly a proxy: confirmed repayments this month on loans currently in the overdue queue divided by those repayments plus current overdue amount.
+- Additive recovery persistence is in `recovery_cases`, `recovery_activities` and `recovery_promises`, introduced by `u7v8w9x0y1z2_recovery_operations.py`. No grace period, penalty, default, restructuring or waiver policy is assumed by this slice.
+
+## 2026-12-22 - Compact loan approval queue
+
+- The approval-only `ApplicationsTable` uses a compact fixed layout with smaller text, tighter tracking and reduced cell padding.
+- Do not restore the approval queue's `min-w-[1250px]` requirement: it was the direct cause of the bottom horizontal scrollbar at normal desktop widths.
+- Long applicant, reference and loan-product values are truncated inside their cells so the full queue remains within the available content width.

@@ -77,6 +77,7 @@ class StaffCreateIn(BaseModel):
     role: str
     department_id: int | None = None
     job_designation: str | None = Field(default=None, max_length=120)
+    branch: str | None = Field(default=None, max_length=120)
 
 
 class UserStatusIn(BaseModel):
@@ -474,6 +475,7 @@ class OfferLetterTemplateOut(BaseModel):
     id: int
     name: str
     description: str
+    document_type: str = "offer_letter"
     assigned_product_id: int | None = None
     assigned_product_name: str | None = None
     assigned_products: list[dict] = Field(default_factory=list)
@@ -491,6 +493,7 @@ class OfferLetterTemplateOut(BaseModel):
 class OfferLetterTemplateIn(BaseModel):
     name: str = Field(min_length=2, max_length=160)
     description: str = Field(default="", max_length=1000)
+    document_type: str = Field(default="offer_letter", pattern=r"^(offer_letter|clearance_letter|settlement_quotation|restructuring_agreement|settlement_confirmation)$")
     assigned_product_id: int | None = Field(default=None, gt=0)
     assigned_product_ids: list[int] = Field(default_factory=list)
     default_product_ids: list[int] = Field(default_factory=list)
@@ -927,6 +930,39 @@ class LoanStatementOut(BaseModel):
     entries: list[StatementEntryOut]
 
 
+class SettlementRequestIn(BaseModel):
+    loan_id: int = Field(gt=0)
+    proposed_settlement_date: str = Field(min_length=10, max_length=10)
+    reason: str = Field(default="", max_length=1000)
+
+
+class SettlementRequestOut(BaseModel):
+    id: int
+    reference: str
+    loan_id: int
+    customer_id: int
+    proposed_settlement_date: str
+    status: str
+    quoted_amount: Decimal | None = None
+    quote_expires_at: str | None = None
+    reason: str
+    created_at: datetime
+
+
+class SettlementSummaryOut(BaseModel):
+    total_settled_loans: int = 0
+    settled_today: int = 0
+    settled_this_month: int = 0
+    total_principal_recovered: Decimal = Decimal("0")
+    total_interest_recovered: Decimal = Decimal("0")
+    total_fees_recovered: Decimal = Decimal("0")
+    normal_settlements: int = 0
+    early_settlements: int = 0
+    recovery_settlements: int = 0
+    pending_closure: int = 0
+
+
+
 class RepaymentRecordIn(BaseModel):
     loan_id: int = Field(gt=0)
     amount: Decimal = Field(gt=0)
@@ -985,6 +1021,29 @@ class RepaymentDashboardRowOut(RepaymentOut):
     customer_reference: str | None = None
     loan_reference: str
     product_name: str
+
+
+class RecoveryActivityIn(BaseModel):
+    activity_type: str = Field(default="note", min_length=2, max_length=40)
+    outcome: str | None = Field(default=None, max_length=80)
+    remarks: str = Field(default="", max_length=2000)
+    next_follow_up_date: str | None = None
+
+    @field_validator("next_follow_up_date")
+    @classmethod
+    def valid_follow_up_date(cls, value: str | None) -> str | None:
+        return date.fromisoformat(value).isoformat() if value else None
+
+
+class RecoveryPromiseIn(BaseModel):
+    promised_amount: Decimal = Field(gt=0)
+    promised_date: str
+    remarks: str = Field(default="", max_length=1000)
+
+    @field_validator("promised_date")
+    @classmethod
+    def valid_promised_date(cls, value: str) -> str:
+        return date.fromisoformat(value).isoformat()
 
 
 class RepaymentDashboardOut(BaseModel):
@@ -1103,11 +1162,70 @@ class CustomerDocumentOut(BaseModel):
     size_bytes: int
     status: str
     created_at: datetime
+    reviewed_by_id: int | None = None
+    reviewed_at: datetime | None = None
+    review_comment: str | None = None
+    expires_at: datetime | None = None
 
 
 class KycDecisionIn(BaseModel):
     status: str = Field(pattern=r"^(verified|rejected|pending)$")
     reason: str = Field(min_length=3, max_length=500)
+
+
+class KycAssignIn(BaseModel):
+    reviewer_id: int | None = None
+
+
+class KycCheckReviewIn(BaseModel):
+    status: str = Field(pattern=r"^(pending|under_review|completed|rejected|not_applicable)$")
+    evidence_note: str = Field(default="", max_length=1000)
+
+
+class KycInformationRequestIn(BaseModel):
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+class KycResubmitIn(BaseModel):
+    note: str = Field(default="", max_length=1000)
+
+
+class KycReverifyIn(BaseModel):
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+class KycDocumentReviewIn(BaseModel):
+    status: str = Field(pattern=r"^(pending|reviewed|rejected|replacement_requested)$")
+    reason: str = Field(default="", max_length=1000)
+    expires_at: datetime | None = None
+
+
+class KycRequirementIn(BaseModel):
+    code: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9_\-]+$")
+    name: str = Field(min_length=2, max_length=160)
+    description: str = Field(default="", max_length=1000)
+    category_code: str = Field(default="all", min_length=2, max_length=80)
+    requirement_type: str = Field(default="information", max_length=40)
+    mandatory: bool = True
+    accepted_document_types: list[str] = Field(default_factory=list)
+    verification_method: str = Field(default="manual_review", max_length=50)
+    status: str = Field(default="draft", pattern=r"^(draft|active|inactive|archived)$")
+    applicable_product_ids: list[int] = Field(default_factory=list)
+    evidence_requirements: list[str] = Field(default_factory=list)
+    validity_days: int | None = Field(default=None, ge=1, le=3650)
+    reverification_days: int | None = Field(default=None, ge=1, le=3650)
+    effective_from: str | None = Field(default=None, max_length=10)
+    effective_to: str | None = Field(default=None, max_length=10)
+
+
+class KycRequirementOut(KycRequirementIn):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    version: int
+    created_by_id: int | None = None
+    updated_by_id: int | None = None
+    created_at: datetime
+    updated_at: datetime
 
 
 class ContactSubmissionIn(BaseModel):

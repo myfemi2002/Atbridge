@@ -52,6 +52,7 @@ class CustomerProfile(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
     customer_reference: Mapped[str | None] = mapped_column(String(24), unique=True, index=True, nullable=True)
+    branch: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
     other_names: Mapped[str | None] = mapped_column(String(120), nullable=True)
     date_of_birth: Mapped[str | None] = mapped_column(String(10), nullable=True)
     address: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -64,6 +65,7 @@ class CustomerProfile(Base):
     nin_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
     nin_lookup_hash: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     bvn_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    bvn_last4: Mapped[str | None] = mapped_column(String(4), nullable=True)
     bvn_lookup_hash: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     identity_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
     identity_number_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -122,7 +124,129 @@ class CustomerDocument(Base):
     size_bytes: Mapped[int] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(24), default="pending", index=True)
     uploaded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    review_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    supersedes_document_id: Mapped[int | None] = mapped_column(ForeignKey("customer_documents.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class KycRequirement(Base):
+    __tablename__ = "kyc_requirements"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default="")
+    category_code: Mapped[str] = mapped_column(String(80), default="all", index=True)
+    requirement_type: Mapped[str] = mapped_column(String(40), default="information")
+    mandatory: Mapped[bool] = mapped_column(Boolean, default=True)
+    accepted_document_types_json: Mapped[str] = mapped_column(Text, default="[]")
+    verification_method: Mapped[str] = mapped_column(String(50), default="manual_review")
+    status: Mapped[str] = mapped_column(String(24), default="draft", index=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    applicable_product_ids_json: Mapped[str] = mapped_column(Text, default="[]")
+    evidence_requirements_json: Mapped[str] = mapped_column(Text, default="[]")
+    validity_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reverification_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    effective_from: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    effective_to: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    published_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class KycReview(Base):
+    __tablename__ = "kyc_reviews"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True)
+    status: Mapped[str] = mapped_column(String(40), default="pending", index=True)
+    assigned_reviewer_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    requested_information: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decision_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    branch_snapshot: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    category_snapshot: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    requirement_snapshot_json: Mapped[str] = mapped_column(Text, default="[]")
+    decision_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    resubmission_count: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class KycReviewCheck(Base):
+    __tablename__ = "kyc_review_checks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    review_id: Mapped[int] = mapped_column(ForeignKey("kyc_reviews.id", ondelete="CASCADE"), index=True)
+    requirement_code: Mapped[str] = mapped_column(String(80), index=True)
+    label: Mapped[str] = mapped_column(String(160))
+    status: Mapped[str] = mapped_column(String(40), default="pending", index=True)
+    evidence_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    mandatory: Mapped[bool] = mapped_column(Boolean, default=True)
+    verification_method: Mapped[str] = mapped_column(String(50), default="manual_review")
+    requirement_version: Mapped[int] = mapped_column(Integer, default=1)
+    evidence_required: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class KycReviewHistory(Base):
+    __tablename__ = "kyc_review_history"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    review_id: Mapped[int] = mapped_column(ForeignKey("kyc_reviews.id", ondelete="CASCADE"), index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    action: Mapped[str] = mapped_column(String(60), index=True)
+    from_status: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    to_status: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    metadata_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class KycInformationRequest(Base):
+    __tablename__ = "kyc_information_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    review_id: Mapped[int] = mapped_column(ForeignKey("kyc_reviews.id", ondelete="CASCADE"), index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    requested_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    reason: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(30), default="open", index=True)
+    response_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class KycExternalVerification(Base):
+    __tablename__ = "kyc_external_verifications"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    review_id: Mapped[int] = mapped_column(ForeignKey("kyc_reviews.id", ondelete="CASCADE"), index=True)
+    check_id: Mapped[int | None] = mapped_column(ForeignKey("kyc_review_checks.id", ondelete="SET NULL"), nullable=True, index=True)
+    provider_code: Mapped[str] = mapped_column(String(80))
+    verification_type: Mapped[str] = mapped_column(String(50))
+    status: Mapped[str] = mapped_column(String(30), default="unconfigured", index=True)
+    provider_reference: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    result_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    requested_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class KycRequirementVersion(Base):
+    __tablename__ = "kyc_requirement_versions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    requirement_id: Mapped[int] = mapped_column(ForeignKey("kyc_requirements.id", ondelete="CASCADE"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    snapshot_json: Mapped[str] = mapped_column(Text)
+    changed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
 class OnboardingProgress(Base):
@@ -261,6 +385,7 @@ class OfferLetterTemplate(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(160))
     description: Mapped[str] = mapped_column(Text, default="")
+    document_type: Mapped[str] = mapped_column(String(40), default="offer_letter", index=True)
     assigned_product_id: Mapped[int | None] = mapped_column(ForeignKey("loan_products.id", ondelete="SET NULL"), nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(24), default="draft", index=True)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
@@ -455,11 +580,32 @@ class StaffProfile(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True)
     staff_reference: Mapped[str] = mapped_column(String(30), unique=True, index=True)
+    branch: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
     department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"), nullable=True)
     job_designation: Mapped[str | None] = mapped_column(String(120), nullable=True)
     other_names: Mapped[str | None] = mapped_column(String(120), nullable=True)
     employment_status: Mapped[str] = mapped_column(String(30), default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CollectionAgentProfile(Base):
+    """Collection responsibilities attached to an existing staff account.
+
+    Authentication remains owned by ``users``.  This profile only stores
+    collection-specific operational data and therefore cannot create a second
+    password or login identity for the same person.
+    """
+
+    __tablename__ = "collection_agent_profiles"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True)
+    agent_reference: Mapped[str] = mapped_column(String(30), unique=True, index=True)
+    branch: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    authorized_branches_json: Mapped[str] = mapped_column(Text, default="[]")
+    supervisor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
 class LoanOffer(Base):
@@ -553,6 +699,70 @@ class Loan(Base):
         CheckConstraint("principal_outstanding >= 0", name="ck_loans_principal_outstanding_nonnegative"),
         CheckConstraint("interest_outstanding >= 0", name="ck_loans_interest_outstanding_nonnegative"),
     )
+
+
+class LoanSettlement(Base):
+    """Immutable financial closure snapshot for a fully satisfied loan."""
+
+    __tablename__ = "loan_settlements"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    loan_id: Mapped[int] = mapped_column(ForeignKey("loans.id", ondelete="RESTRICT"), index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    settlement_type: Mapped[str] = mapped_column(String(32), default="normal", index=True)
+    status: Mapped[str] = mapped_column(String(24), default="settled", index=True)
+    settlement_date: Mapped[str] = mapped_column(String(10), index=True)
+    original_principal: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    principal_repaid: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    interest_repaid: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    fees_repaid: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    penalties_repaid: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    total_repaid: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    excess_payment: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    outstanding_balance: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    statement_status: Mapped[str] = mapped_column(String(24), default="available")
+    clearance_status: Mapped[str] = mapped_column(String(24), default="not_configured")
+    validation_json: Mapped[str] = mapped_column(Text, default="[]")
+    calculation_json: Mapped[str] = mapped_column(Text, default="{}")
+    finalized_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reopened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reopened_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class SettlementRequest(Base):
+    __tablename__ = "settlement_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    loan_id: Mapped[int] = mapped_column(ForeignKey("loans.id", ondelete="RESTRICT"), index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    requested_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    proposed_settlement_date: Mapped[str] = mapped_column(String(10))
+    reason: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(32), default="requested", index=True)
+    quoted_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    quote_expires_at: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    calculation_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class SettlementDocument(Base):
+    __tablename__ = "settlement_documents"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    settlement_id: Mapped[int] = mapped_column(ForeignKey("loan_settlements.id", ondelete="RESTRICT"), index=True)
+    reference: Mapped[str] = mapped_column(String(60), unique=True, index=True)
+    document_type: Mapped[str] = mapped_column(String(32), index=True)
+    status: Mapped[str] = mapped_column(String(24), default="issued", index=True)
+    snapshot_json: Mapped[str] = mapped_column(Text, default="{}")
+    storage_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    mime_type: Mapped[str] = mapped_column(String(80), default="application/pdf")
+    template_id: Mapped[int | None] = mapped_column(ForeignKey("offer_letter_templates.id", ondelete="SET NULL"), nullable=True)
+    template_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    generated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class LoanInstallment(Base):
@@ -692,6 +902,47 @@ class CollectionAssignment(Base):
     reassignment_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
+class RecoveryCase(Base):
+    __tablename__ = "recovery_cases"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    loan_id: Mapped[int] = mapped_column(ForeignKey("loans.id", ondelete="RESTRICT"), index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    branch: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(24), default="open", index=True)
+    assigned_officer_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolution_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class RecoveryActivity(Base):
+    __tablename__ = "recovery_activities"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    case_id: Mapped[int] = mapped_column(ForeignKey("recovery_cases.id", ondelete="CASCADE"), index=True)
+    actor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    activity_type: Mapped[str] = mapped_column(String(40), default="note")
+    outcome: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    remarks: Mapped[str] = mapped_column(Text, default="")
+    next_follow_up_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class RecoveryPromise(Base):
+    __tablename__ = "recovery_promises"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    case_id: Mapped[int] = mapped_column(ForeignKey("recovery_cases.id", ondelete="CASCADE"), index=True)
+    loan_id: Mapped[int] = mapped_column(ForeignKey("loans.id", ondelete="RESTRICT"), index=True)
+    promised_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    promised_date: Mapped[str] = mapped_column(String(10), index=True)
+    status: Mapped[str] = mapped_column(String(24), default="pending", index=True)
+    remarks: Mapped[str] = mapped_column(Text, default="")
+    recorded_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    fulfilled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class AgentRemittance(Base):
     __tablename__ = "agent_remittances"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -802,6 +1053,12 @@ class LedgerAccount(Base):
     code: Mapped[str] = mapped_column(String(20), unique=True)
     name: Mapped[str] = mapped_column(String(120))
     account_type: Mapped[str] = mapped_column(String(30))
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("ledger_accounts.id", ondelete="SET NULL"), nullable=True, index=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    normal_balance: Mapped[str] = mapped_column(String(10), default="debit")
+    branch: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    posting_allowed: Mapped[bool] = mapped_column(Boolean, default=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
 
 
 class JournalEntry(Base):
@@ -811,6 +1068,11 @@ class JournalEntry(Base):
     description: Mapped[str] = mapped_column(Text)
     source_type: Mapped[str] = mapped_column(String(40))
     source_id: Mapped[str] = mapped_column(String(50))
+    status: Mapped[str] = mapped_column(String(24), default="posted", index=True)
+    posting_date: Mapped[str | None] = mapped_column(String(10), nullable=True, index=True)
+    branch: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    approved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -827,6 +1089,176 @@ class JournalLine(Base):
         CheckConstraint("debit >= 0 AND credit >= 0", name="ck_journal_line_nonnegative"),
         CheckConstraint("NOT (debit > 0 AND credit > 0)", name="ck_journal_line_one_side"),
     )
+
+
+class AccountingPeriod(Base):
+    __tablename__ = "accounting_periods"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(20), unique=True, index=True)
+    year: Mapped[int] = mapped_column(Integer)
+    month: Mapped[int] = mapped_column(Integer)
+    starts_on: Mapped[str] = mapped_column(String(10))
+    ends_on: Mapped[str] = mapped_column(String(10))
+    status: Mapped[str] = mapped_column(String(20), default="open", index=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AccountingMapping(Base):
+    __tablename__ = "accounting_mappings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_key: Mapped[str] = mapped_column(String(80), index=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    debit_account_id: Mapped[int] = mapped_column(ForeignKey("ledger_accounts.id", ondelete="RESTRICT"))
+    credit_account_id: Mapped[int] = mapped_column(ForeignKey("ledger_accounts.id", ondelete="RESTRICT"))
+    status: Mapped[str] = mapped_column(String(20), default="draft", index=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    approved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    __table_args__ = (UniqueConstraint("event_key", "version", name="uq_accounting_mapping_version"),)
+
+
+class BankAccount(Base):
+    __tablename__ = "bank_accounts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    bank_name: Mapped[str] = mapped_column(String(120))
+    masked_account_number: Mapped[str] = mapped_column(String(40))
+    account_type: Mapped[str] = mapped_column(String(30), default="bank")
+    branch: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    ledger_account_id: Mapped[int] = mapped_column(ForeignKey("ledger_accounts.id", ondelete="RESTRICT"))
+    active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class BankStatementImport(Base):
+    __tablename__ = "bank_statement_imports"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    bank_account_id: Mapped[int] = mapped_column(ForeignKey("bank_accounts.id", ondelete="RESTRICT"), index=True)
+    filename: Mapped[str] = mapped_column(String(255))
+    statement_period_start: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    statement_period_end: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), default="validated", index=True)
+    total_records: Mapped[int] = mapped_column(Integer, default=0)
+    valid_records: Mapped[int] = mapped_column(Integer, default=0)
+    duplicate_records: Mapped[int] = mapped_column(Integer, default=0)
+    invalid_records: Mapped[int] = mapped_column(Integer, default=0)
+    uploaded_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class BankStatementTransaction(Base):
+    __tablename__ = "bank_statement_transactions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    import_id: Mapped[int] = mapped_column(ForeignKey("bank_statement_imports.id", ondelete="CASCADE"), index=True)
+    transaction_date: Mapped[str] = mapped_column(String(10), index=True)
+    value_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    transaction_reference: Mapped[str | None] = mapped_column(String(160), nullable=True, index=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    debit_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    credit_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    running_balance: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    fingerprint: Mapped[str] = mapped_column(String(64), index=True)
+    status: Mapped[str] = mapped_column(String(24), default="unmatched", index=True)
+    duplicate_of_id: Mapped[int | None] = mapped_column(ForeignKey("bank_statement_transactions.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (UniqueConstraint("import_id", "fingerprint", name="uq_bank_statement_import_fingerprint"),)
+
+
+class ReconciliationMatch(Base):
+    __tablename__ = "reconciliation_matches"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bank_transaction_id: Mapped[int] = mapped_column(ForeignKey("bank_statement_transactions.id", ondelete="RESTRICT"), index=True)
+    source_type: Mapped[str] = mapped_column(String(40), index=True)
+    source_id: Mapped[str] = mapped_column(String(80), index=True)
+    match_type: Mapped[str] = mapped_column(String(30))
+    confidence: Mapped[str] = mapped_column(String(24), default="possible")
+    allocated_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    status: Mapped[str] = mapped_column(String(24), default="suggested", index=True)
+    reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RefundRequest(Base):
+    __tablename__ = "refund_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    loan_id: Mapped[int | None] = mapped_column(ForeignKey("loans.id", ondelete="SET NULL"), nullable=True, index=True)
+    repayment_id: Mapped[int | None] = mapped_column(ForeignKey("repayments.id", ondelete="SET NULL"), nullable=True, index=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    status: Mapped[str] = mapped_column(String(32), default="identified", index=True)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    requested_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    approved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    payment_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CollateralReleaseRequest(Base):
+    __tablename__ = "collateral_release_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    loan_id: Mapped[int] = mapped_column(ForeignKey("loans.id", ondelete="RESTRICT"), index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    status: Mapped[str] = mapped_column(String(32), default="pending_release", index=True)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    supporting_documents_json: Mapped[str] = mapped_column(Text, default="[]")
+    requested_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class SettlementQuotation(Base):
+    __tablename__ = "settlement_quotations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    settlement_request_id: Mapped[int] = mapped_column(ForeignKey("settlement_requests.id", ondelete="RESTRICT"), index=True)
+    loan_id: Mapped[int] = mapped_column(ForeignKey("loans.id", ondelete="RESTRICT"), index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    status: Mapped[str] = mapped_column(String(24), default="draft", index=True)
+    proposed_settlement_date: Mapped[str] = mapped_column(String(10))
+    expires_at: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    snapshot_json: Mapped[str] = mapped_column(Text, default="{}")
+    approved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    accepted_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class SettlementPolicy(Base):
+    __tablename__ = "settlement_policies"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("loan_products.id", ondelete="CASCADE"), index=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(20), default="draft", index=True)
+    eligibility: Mapped[str] = mapped_column(String(40), default="not_configured")
+    calculation_method: Mapped[str] = mapped_column(String(40), default="contractual_balance")
+    future_interest_treatment: Mapped[str] = mapped_column(String(40), default="not_configured")
+    rebate_percent: Mapped[Decimal] = mapped_column(Numeric(8, 4), default=Decimal("0"))
+    settlement_charge: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    waiver_approval_required: Mapped[bool] = mapped_column(Boolean, default=True)
+    quotation_validity_days: Mapped[int] = mapped_column(Integer, default=0)
+    approval_required: Mapped[bool] = mapped_column(Boolean, default=True)
+    rules_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    approved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    __table_args__ = (UniqueConstraint("product_id", "version", name="uq_settlement_policy_version"),)
 
 
 class AuditEvent(Base):

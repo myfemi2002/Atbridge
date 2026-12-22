@@ -65,6 +65,10 @@ Base `/admin` (role guards, distinct staff dashboards/landing views). Sticky top
 | Reports | Customer, loan, repayment, overdue, agents, compliance, finance, audit; authorised exports with filters |
 | Administration | Staff, roles/permissions, departments, approval levels, settings, branding, notification templates, integration settings, backups/support |
 
+## Registration and onboarding update - 2026-12-22
+
+The customer registration flow now uses the approved two-column onboarding shell: a full-height forest-green progress sidebar on desktop, compact mobile navigation, segmented seven-stage progress, a centered white form card, and the reference typography, spacing, controls and support footer. The same shell is shared by all seven stages and retains dark mode, conditional employment fields, document uploads and review/edit actions. Step 1 contains only account creation; save-and-resume remains available after account creation. Passwords are excluded from onboarding drafts.
+
 ### Individual adjustment visual requirements
 Two-column before/after preview; effective date, reason, rate basis, current loan version, estimated remaining obligations and customer impact; fixed example before disbursement: ₦500,000 at 20% flat full-term versus 15%, repayments ₦600,000 versus ₦575,000 (fees excluded). Active loans use actual contractual method and remaining obligations. Show separate maker and checker, rejection reason, pending consent, stale preview and duplicate/conflict states. Never overwrite historical payments. Disable impermissible actions and show why.
 

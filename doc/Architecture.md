@@ -109,3 +109,7 @@ Customer loan routes are mapped by the existing application context into the cus
 ### Offer-letter documents (2026-12-13)
 
 Approval creates the existing `LoanOffer` and then renders one structured PDF snapshot into the private document directory. `LoanOfferDocument` stores the offer version, source JSON, template version, storage name and SHA-256 digest. Customer and admin access is authenticated and ownership/permission checked; the browser never receives a public storage URL. PyMuPDF is used for the current A4 renderer. Live contractual wording remains disabled until configured and approved.
+
+### Unified staff and collection operations (2026-12-20)
+
+Collection responsibility is an additive capability attached to an existing staff `User` through `CollectionAgentProfile`. Authentication, sessions and credentials remain centralized. Multiple roles are combined through `UserRole`; `collections.*` permissions are enforced by backend route guards, and assignment scope is applied to collection customers, loans, repayment history, receipts and remittances. Agent-held remittance liability is derived only from confirmed `agent_collection` repayments, keeping customer repayment posting and remittance events separate. No separate agent portal or mobile authentication path is introduced.

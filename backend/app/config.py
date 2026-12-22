@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,6 +30,17 @@ class Settings(BaseSettings):
     offer_letter_live_enabled: bool = False
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @model_validator(mode="after")
+    def validate_production_safety(self):
+        if self.app_env.lower() in {"production", "prod"}:
+            if self.database_url.lower().startswith("sqlite") or self.allow_sqlite_smoke:
+                raise ValueError("Production requires PostgreSQL and ALLOW_SQLITE_SMOKE=false")
+            if not self.cookie_secure:
+                raise ValueError("Production requires COOKIE_SECURE=true")
+            if not self.field_encryption_key:
+                raise ValueError("Production requires FIELD_ENCRYPTION_KEY")
+        return self
 
     @property
     def origins(self) -> list[str]:

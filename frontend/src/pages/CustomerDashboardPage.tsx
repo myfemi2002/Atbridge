@@ -5,6 +5,7 @@ import { ResilientImage } from '../components/ResilientImage';
 import { CustomerSubViews } from '../components/CustomerSubViews';
 import { CustomerLoanCentrePages } from './CustomerLoanCentrePages';
 import { CustomerSection } from '../types';
+import { CustomerKycPage } from './CustomerKycPage';
 
 const ACTIVITY_SERIES: Record<
   'Weekly' | 'Monthly' | 'Yearly',
@@ -93,6 +94,7 @@ export const CustomerDashboardPage: React.FC = () => {
     'repayment-schedule',
     'repayment-history',
     'loan-history',
+    'settled-loans',
   ];
   const isLoanSection = customerSection === 'loans' || loanSections.includes(customerSection);
   const [loansExpanded, setLoansExpanded] = useState(isLoanSection);
@@ -376,6 +378,7 @@ export const CustomerDashboardPage: React.FC = () => {
                     ['repayment-schedule', 'Repayment Schedule', 'calendar_month'],
                     ['repayment-history', 'Repayment History', 'history'],
                     ['loan-history', 'Loan History', 'manage_search'],
+                    ['settled-loans', 'Settled Loans', 'task_alt'],
                   ] as Array<[CustomerSection, string, string]>).map(([section, label, icon]) => (
                     <button key={section} type="button" onClick={() => openLoanSection(section)} className={navItemClass(section)}>
                       <span className="material-symbols-outlined text-[17px]" aria-hidden="true">{icon}</span>
@@ -471,6 +474,14 @@ export const CustomerDashboardPage: React.FC = () => {
                   description
                 </span>
                 {!sidebarCollapsed && <span>Statements</span>}
+              </button>
+              <button
+                type="button"
+                onClick={() => setCustomerSection('kyc')}
+                className={navItemClass('kyc')}
+              >
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">verified_user</span>
+                {!sidebarCollapsed && <span>KYC Verification</span>}
               </button>
               <button
                 type="button"
@@ -704,13 +715,15 @@ export const CustomerDashboardPage: React.FC = () => {
                   <span>Back to Dashboard</span>
                 </button>
               </div>
-              {isLoanSection ? (
+              {customerSection !== 'kyc' && isLoanSection ? (
                 <CustomerLoanCentrePages
-                  section={(customerSection === 'loans' ? 'loan-overview' : customerSection) as Exclude<CustomerSection, 'dashboard' | 'accounts' | 'transactions' | 'savings' | 'thrift' | 'loans' | 'property' | 'fund' | 'withdraw' | 'send' | 'bills' | 'beneficiaries' | 'statements' | 'security' | 'support'>}
+                  section={(customerSection === 'loans' ? 'loan-overview' : customerSection) as Exclude<CustomerSection, 'dashboard' | 'accounts' | 'transactions' | 'savings' | 'thrift' | 'loans' | 'property' | 'fund' | 'withdraw' | 'send' | 'bills' | 'beneficiaries' | 'statements' | 'security' | 'support' | 'kyc'>}
                   productId={customerProductId}
                   applicationId={customerApplicationId}
                   loanId={customerLoanId}
                 />
+              ) : customerSection === 'kyc' ? (
+                <CustomerKycPage />
               ) : (
                 <CustomerSubViews
                   section={customerSection}
