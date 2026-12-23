@@ -1,4 +1,5 @@
 from functools import lru_cache
+from urllib.parse import urlparse
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -45,6 +46,22 @@ class Settings(BaseSettings):
     @property
     def origins(self) -> list[str]:
         return [item.strip() for item in self.frontend_origins.split(",") if item.strip()]
+
+    @property
+    def session_cookie_secure(self) -> bool:
+        """Use secure cookies whenever the configured browser origin is HTTPS.
+
+        Northflank serves the frontend and API from different HTTPS origins.  In
+        that setup a session cookie must be Secure and SameSite=None so browser
+        fetch requests can carry it from the frontend to the API.  Local HTTP
+        development keeps the explicit COOKIE_SECURE setting and does not get
+        the cross-origin cookie policy automatically.
+        """
+        return self.cookie_secure or any(urlparse(origin).scheme == "https" for origin in self.origins)
+
+    @property
+    def session_cookie_samesite(self) -> str:
+        return "none" if self.session_cookie_secure else "lax"
 
 
 @lru_cache

@@ -572,8 +572,14 @@ def issue_session(response: Response, db: Session, user: User) -> None:
     token, csrf, expires = new_session_values()
     db.add(SessionRecord(user_id=user.id, token_hash=token_digest(token), csrf_token=csrf, expires_at=expires))
     db.commit()
-    response.set_cookie("atbridge_session", token, httponly=True, secure=settings.cookie_secure, samesite="lax", max_age=settings.session_ttl_hours * 3600)
-    response.set_cookie("atbridge_csrf", csrf, httponly=False, secure=settings.cookie_secure, samesite="lax", max_age=settings.session_ttl_hours * 3600)
+    cookie_options = {
+        "secure": settings.session_cookie_secure,
+        "samesite": settings.session_cookie_samesite,
+        "max_age": settings.session_ttl_hours * 3600,
+        "path": "/",
+    }
+    response.set_cookie("atbridge_session", token, httponly=True, **cookie_options)
+    response.set_cookie("atbridge_csrf", csrf, httponly=False, **cookie_options)
 
 
 @app.get("/api/v1/health")

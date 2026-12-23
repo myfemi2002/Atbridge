@@ -43,6 +43,8 @@ const toNationalPhone = (value: string) => {
   return digits.slice(0, 10);
 };
 
+const hasSessionHint = () => typeof document !== 'undefined' && document.cookie.split('; ').some((item) => item.startsWith('atbridge_csrf='));
+
 const stepHeading = (step: Step) => ({
   1: ['Create your account', 'Enter your details to get started.'],
   2: ['Personal information', 'Tell us a little more about yourself.'],
@@ -90,6 +92,7 @@ export const CustomerRegistrationPage: React.FC = () => {
     void Promise.all([fetchReferenceStates(), fetchEmploymentCategories(), fetchBanks()]).then(([stateData, categoryData, bankData]) => {
       setStates(stateData); setCategories(categoryData); setBanks(bankData);
     }).catch(() => pushToast('Reference data could not be loaded. Please try again.', 'warning'));
+    if (!hasSessionHint()) return;
     void getOnboarding().then((saved) => {
       const profile = saved.user.profile;
       if (!profile) return;
