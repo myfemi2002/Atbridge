@@ -1,6 +1,6 @@
 ﻿import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { ApiError, loginCustomer, loginStaff, requestPasswordReset } from '../lib/api';
+import { ApiError, getOnboarding, loginCustomer, loginStaff, requestPasswordReset } from '../lib/api';
 
 export const CustomerLoginPage: React.FC<{ adminOnly?: boolean }> = ({ adminOnly = false }) => {
   const { navigate, theme, toggleTheme, activeThemeConfig, pushToast } = useApp();
@@ -25,6 +25,19 @@ export const CustomerLoginPage: React.FC<{ adminOnly?: boolean }> = ({ adminOnly
       const user = staffMode ? await loginStaff(email.trim(), password) : await loginCustomer(email.trim(), password);
       pushToast(`Welcome back, ${user.first_name}.`);
       if (user.role === 'customer') {
+        // A customer account is created at registration step 1. Do not let that
+        // account bypass the remaining onboarding steps after a later login.
+        try {
+          const onboarding = await getOnboarding();
+          if (onboarding.progress.status !== 'submitted') {
+            pushToast('Your registration is incomplete. Continue from where you stopped.', 'info');
+            navigate('register');
+            return;
+          }
+        } catch {
+          // If the progress lookup is temporarily unavailable, retain the
+          // normal login path rather than locking the customer out.
+        }
         navigate('dashboard', { customerSection: 'dashboard' });
       } else if (['loan_officer', 'credit_officer', 'approving_officer'].includes(user.role)) {
         navigate('admin', { adminSection: 'loan-applications' });

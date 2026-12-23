@@ -43,7 +43,15 @@ const toNationalPhone = (value: string) => {
   return digits.slice(0, 10);
 };
 
-const hasSessionHint = () => typeof document !== 'undefined' && document.cookie.split('; ').some((item) => item.startsWith('atbridge_csrf='));
+const hasSessionHint = () => {
+  if (typeof document === 'undefined') return false;
+  if (document.cookie.split('; ').some((item) => item.startsWith('atbridge_csrf='))) return true;
+  try {
+    return Boolean(sessionStorage.getItem('atbridge_csrf_token'));
+  } catch {
+    return false;
+  }
+};
 
 const stepHeading = (step: Step) => ({
   1: ['Create your account', 'Enter your details to get started.'],

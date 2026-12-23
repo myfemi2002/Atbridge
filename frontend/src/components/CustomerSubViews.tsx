@@ -184,7 +184,7 @@ export const CustomerSubViews: React.FC<CustomerSubViewsProps> = ({ section, onO
                 Residential Address
               </span>
               <p className="font-body text-body-md">
-                {profile.address}, {profile.state}
+                {[profile.address, profile.state].filter(Boolean).join(', ') || 'Not provided'}
               </p>
             </div>
           </div>
