@@ -1,10 +1,12 @@
 const configuredApiUrl = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, '');
 const isNorthflankPreview = typeof window !== 'undefined' && /^web--.+\.code\.run$/.test(window.location.hostname);
 const northflankApiUrl = isNorthflankPreview
-  ? `${window.location.protocol}//${window.location.hostname.replace(/^web--/, 'api--')}`
+  ? `${window.location.protocol}//${window.location.hostname.replace(/^web--(.+)-web-(.+\.code\.run)$/, 'api--$1-api-$2')}`
   : undefined;
 const isLocalApiUrl = !configuredApiUrl || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(configuredApiUrl);
-const API_URL = northflankApiUrl && isLocalApiUrl ? northflankApiUrl : configuredApiUrl || northflankApiUrl || 'http://localhost:8000';
+const API_URL = isNorthflankPreview && northflankApiUrl
+  ? northflankApiUrl
+  : configuredApiUrl || (isLocalApiUrl ? northflankApiUrl : undefined) || 'http://localhost:8000';
 
 export interface ApiUser {
   id: number;
