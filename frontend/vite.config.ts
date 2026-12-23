@@ -5,6 +5,8 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  const northflankHost = '.code.run';
+
   return {
     plugins: [
       react(),
@@ -34,11 +36,17 @@ export default defineConfig(() => {
       },
     },
     server: {
+      // Northflank routes preview traffic through generated *.code.run hosts.
+      // Keep the allowlist explicit instead of allowing every host.
+      allowedHosts: [northflankHost],
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+    },
+    preview: {
+      allowedHosts: [northflankHost],
     },
   };
 });
