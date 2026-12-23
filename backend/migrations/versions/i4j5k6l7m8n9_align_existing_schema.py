@@ -21,7 +21,10 @@ def upgrade() -> None:
     inspector = sa.inspect(bind)
 
     if "customer_profiles" in inspector.get_table_names():
-        bind.execute(sa.text("UPDATE customer_profiles SET salary_account = 0 WHERE salary_account IS NULL"))
+        bind.execute(
+            sa.text("UPDATE customer_profiles SET salary_account = :salary_account WHERE salary_account IS NULL"),
+            {"salary_account": False},
+        )
         bind.execute(sa.text("UPDATE customer_profiles SET onboarding_status = 'draft' WHERE onboarding_status IS NULL"))
         if bind.dialect.name == "sqlite":
             with op.batch_alter_table("customer_profiles", recreate="always") as batch:

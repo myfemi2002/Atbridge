@@ -17,9 +17,9 @@ def upgrade() -> None:
     bind.execute(sa.text("""
         UPDATE offer_letter_template_products
         SET is_default = CASE WHEN id IN (
-            SELECT MIN(id) FROM offer_letter_template_products WHERE is_default = 1 GROUP BY product_id
-        ) THEN 1 ELSE 0 END
-    """))
+            SELECT MIN(id) FROM offer_letter_template_products WHERE is_default = :true_value GROUP BY product_id
+        ) THEN :true_value ELSE :false_value END
+    """), {"true_value": True, "false_value": False})
 
 
 def downgrade() -> None:
