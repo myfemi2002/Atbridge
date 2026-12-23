@@ -668,26 +668,6 @@ export const CustomerDashboardPage: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setProfileMenuOpen(false);
-                      navigate('adminLogin');
-                    }}
-                    className="px-3 py-2 rounded text-left font-body text-body-md hover:bg-[var(--color-menu-hover)]"
-                  >
-                    Switch to Admin Portal
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProfileMenuOpen(false);
-                      navigate('home');
-                    }}
-                    className="px-3 py-2 rounded text-left font-body text-body-md hover:bg-[var(--color-menu-hover)]"
-                  >
-                    Public Website
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProfileMenuOpen(false);
                       navigate('welcome');
                     }}
                     className="px-3 py-2 rounded text-left font-label text-label-lg text-[var(--color-danger)] hover:bg-red-500/10"
