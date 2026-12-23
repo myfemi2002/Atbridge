@@ -23,7 +23,7 @@ def main() -> None:
         if not db.scalar(select(LoanProduct).where(LoanProduct.slug == "salary-advance")):
             db.add(LoanProduct(name="Salary Advance", slug="salary-advance", description="Short-term support for verified income earners.", min_amount=50000, max_amount=1000000, annual_rate=20, term_months=6, repayment_frequency="monthly", interest_method="flat", is_published=True))
         db.commit()
-    print("Atbridge development seed completed. Existing admin password was not changed.")
+    print("Atbridge admin and baseline data bootstrap completed. Existing admin password was not changed.")
 
 
 if __name__ == "__main__":
