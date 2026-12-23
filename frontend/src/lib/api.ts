@@ -479,6 +479,8 @@ let csrfTokenCache: string | undefined;
 
 function csrfToken(): string | undefined {
   if (csrfTokenCache) return csrfTokenCache;
+  const readableCookie = document.cookie.split('; ').find((item) => item.startsWith('atbridge_csrf='))?.split('=')[1];
+  if (readableCookie) return readableCookie;
   try {
     const stored = sessionStorage.getItem(CSRF_STORAGE_KEY);
     if (stored) {
@@ -488,7 +490,7 @@ function csrfToken(): string | undefined {
   } catch {
     // Ignore storage restrictions and fall back to the readable cookie.
   }
-  return document.cookie.split('; ').find((item) => item.startsWith('atbridge_csrf='))?.split('=')[1];
+  return undefined;
 }
 
 function rememberCsrfToken(token: string | null | undefined) {
@@ -503,7 +505,7 @@ function clearCsrfToken() {
 }
 
 async function bootstrapCsrfToken(): Promise<string | undefined> {
-  const response = await fetch(`${API_URL}/api/v1/auth/csrf`, { credentials: 'include' });
+  const response = await fetch(`${API_URL}/api/v1/auth/csrf`, { credentials: 'include', cache: 'no-store' });
   if (!response.ok) return undefined;
   const headerToken = response.headers.get('X-CSRF-Token');
   if (headerToken) {
@@ -520,12 +522,30 @@ async function request<T>(path: string, init: ApiRequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   const { suppressAuthExpiryRedirect, ...fetchInit } = init;
   if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-  if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
-    const isAuthBootstrap = /^\/api\/v1\/auth\/(register|login|staff\/login|forgot-password|reset-password)$/.test(path);
-    const csrf = csrfToken() ?? (isAuthBootstrap ? undefined : await bootstrapCsrfToken());
-    if (csrf) headers.set('X-CSRF-Token', decodeURIComponent(csrf));
+  const isMutation = !['GET', 'HEAD', 'OPTIONS'].includes(method);
+  const isAuthBootstrap = /^\/api\/v1\/auth\/(register|login|staff\/login|forgot-password|reset-password)$/.test(path);
+
+  const send = async () => {
+    const requestHeaders = new Headers(headers);
+    if (isMutation) {
+      const csrf = csrfToken() ?? (isAuthBootstrap ? undefined : await bootstrapCsrfToken());
+      if (csrf) requestHeaders.set('X-CSRF-Token', decodeURIComponent(csrf));
+    }
+    return fetch(`${API_URL}${path}`, { ...fetchInit, headers: requestHeaders, credentials: 'include' });
+  };
+
+  let response = await send();
+
+  // A tab can retain a CSRF token from a previous deployment/session while
+  // the HttpOnly session cookie remains valid. Refresh and retry only this
+  // precise CSRF failure; other 403 responses must keep their original error.
+  if (isMutation && !isAuthBootstrap && response.status === 403) {
+    const body = (await response.clone().json().catch(() => null)) as { detail?: string } | null;
+    if (body?.detail === 'CSRF validation failed') {
+      clearCsrfToken();
+      response = await send();
+    }
   }
-  const response = await fetch(`${API_URL}${path}`, { ...fetchInit, headers, credentials: 'include' });
   rememberCsrfToken(response.headers.get('X-CSRF-Token'));
   if (path === '/api/v1/auth/logout' && response.ok) clearCsrfToken();
   if (!response.ok) {
