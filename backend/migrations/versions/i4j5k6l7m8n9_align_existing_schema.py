@@ -21,8 +21,9 @@ def upgrade() -> None:
     inspector = sa.inspect(bind)
 
     if "customer_profiles" in inspector.get_table_names():
+        salary_account_param = sa.bindparam("salary_account", type_=sa.Boolean())
         bind.execute(
-            sa.text("UPDATE customer_profiles SET salary_account = :salary_account WHERE salary_account IS NULL"),
+            sa.text("UPDATE customer_profiles SET salary_account = :salary_account WHERE salary_account IS NULL").bindparams(salary_account_param),
             {"salary_account": False},
         )
         bind.execute(sa.text("UPDATE customer_profiles SET onboarding_status = 'draft' WHERE onboarding_status IS NULL"))
