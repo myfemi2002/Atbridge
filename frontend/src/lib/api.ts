@@ -1,4 +1,8 @@
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
+const configuredApiUrl = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, '');
+const northflankApiUrl = typeof window !== 'undefined' && /^web--.+\.code\.run$/.test(window.location.hostname)
+  ? `${window.location.protocol}//${window.location.hostname.replace(/^web--/, 'api--')}`
+  : undefined;
+const API_URL = configuredApiUrl || northflankApiUrl || 'http://localhost:8000';
 
 export interface ApiUser {
   id: number;
