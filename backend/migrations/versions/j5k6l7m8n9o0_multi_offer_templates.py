@@ -45,14 +45,14 @@ def upgrade() -> None:
     if "offer_letter_templates" in tables and "offer_letter_template_products" in set(sa.inspect(bind).get_table_names()):
         bind.execute(sa.text("""
             INSERT INTO offer_letter_template_products (template_id, product_id, is_default, assigned_at)
-            SELECT t.id, t.assigned_product_id, 1, t.updated_at
+            SELECT t.id, t.assigned_product_id, :is_default, t.updated_at
             FROM offer_letter_templates t
             WHERE t.assigned_product_id IS NOT NULL
               AND NOT EXISTS (
                 SELECT 1 FROM offer_letter_template_products p
                 WHERE p.template_id = t.id AND p.product_id = t.assigned_product_id
               )
-        """))
+        """), {"is_default": True})
 
 
 def downgrade() -> None:
