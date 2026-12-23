@@ -472,11 +472,48 @@ export class ApiError extends Error {
   }
 }
 
+type ApiRequestInit = RequestInit & { suppressAuthExpiryRedirect?: boolean };
+
+const CSRF_STORAGE_KEY = 'atbridge_csrf_token';
+let csrfTokenCache: string | undefined;
+
 function csrfToken(): string | undefined {
+  if (csrfTokenCache) return csrfTokenCache;
+  try {
+    const stored = sessionStorage.getItem(CSRF_STORAGE_KEY);
+    if (stored) {
+      csrfTokenCache = stored;
+      return stored;
+    }
+  } catch {
+    // Ignore storage restrictions and fall back to the readable cookie.
+  }
   return document.cookie.split('; ').find((item) => item.startsWith('atbridge_csrf='))?.split('=')[1];
 }
 
-type ApiRequestInit = RequestInit & { suppressAuthExpiryRedirect?: boolean };
+function rememberCsrfToken(token: string | null | undefined) {
+  if (!token) return;
+  csrfTokenCache = token;
+  try { sessionStorage.setItem(CSRF_STORAGE_KEY, token); } catch { /* ignore storage restrictions */ }
+}
+
+function clearCsrfToken() {
+  csrfTokenCache = undefined;
+  try { sessionStorage.removeItem(CSRF_STORAGE_KEY); } catch { /* ignore storage restrictions */ }
+}
+
+async function bootstrapCsrfToken(): Promise<string | undefined> {
+  const response = await fetch(`${API_URL}/api/v1/auth/csrf`, { credentials: 'include' });
+  if (!response.ok) return undefined;
+  const headerToken = response.headers.get('X-CSRF-Token');
+  if (headerToken) {
+    rememberCsrfToken(headerToken);
+    return headerToken;
+  }
+  const body = (await response.json().catch(() => null)) as { csrf_token?: string } | null;
+  rememberCsrfToken(body?.csrf_token);
+  return body?.csrf_token;
+}
 
 async function request<T>(path: string, init: ApiRequestInit = {}): Promise<T> {
   const method = (init.method ?? 'GET').toUpperCase();
@@ -484,10 +521,13 @@ async function request<T>(path: string, init: ApiRequestInit = {}): Promise<T> {
   const { suppressAuthExpiryRedirect, ...fetchInit } = init;
   if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
-    const csrf = csrfToken();
+    const isAuthBootstrap = /^\/api\/v1\/auth\/(register|login|staff\/login|forgot-password|reset-password)$/.test(path);
+    const csrf = csrfToken() ?? (isAuthBootstrap ? undefined : await bootstrapCsrfToken());
     if (csrf) headers.set('X-CSRF-Token', decodeURIComponent(csrf));
   }
   const response = await fetch(`${API_URL}${path}`, { ...fetchInit, headers, credentials: 'include' });
+  rememberCsrfToken(response.headers.get('X-CSRF-Token'));
+  if (path === '/api/v1/auth/logout' && response.ok) clearCsrfToken();
   if (!response.ok) {
     if (response.status === 401 && !suppressAuthExpiryRedirect && !path.startsWith('/api/v1/auth/')) {
       window.dispatchEvent(new CustomEvent('atbridge:auth-expired', {

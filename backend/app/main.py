@@ -460,7 +460,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=settings.origins, allow_credentials=True, allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"], allow_headers=["Content-Type", "X-CSRF-Token"])
+app.add_middleware(CORSMiddleware, allow_origins=settings.origins, allow_credentials=True, allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"], allow_headers=["Content-Type", "X-CSRF-Token"], expose_headers=["X-CSRF-Token"])
 
 
 def audit(db: Session, actor_id: int | None, action: str, entity_type: str, entity_id: str | None = None, details: str = "") -> None:
@@ -580,6 +580,7 @@ def issue_session(response: Response, db: Session, user: User) -> None:
     }
     response.set_cookie("atbridge_session", token, httponly=True, **cookie_options)
     response.set_cookie("atbridge_csrf", csrf, httponly=False, **cookie_options)
+    response.headers["X-CSRF-Token"] = csrf
 
 
 @app.get("/api/v1/health")
@@ -656,6 +657,13 @@ def login(payload: LoginIn, response: Response, db: Session = Depends(get_db)):
 @app.post("/api/v1/auth/staff/login", response_model=MeOut)
 def staff_login(payload: LoginIn, response: Response, db: Session = Depends(get_db)):
     return login_user(payload, response, db, staff_only=True)
+
+
+@app.get("/api/v1/auth/csrf")
+def csrf_token(response: Response, auth=Depends(current_session)):
+    token = auth[0].csrf_token
+    response.headers["X-CSRF-Token"] = token
+    return {"csrf_token": token}
 
 
 @app.post("/api/v1/auth/forgot-password", status_code=202)
