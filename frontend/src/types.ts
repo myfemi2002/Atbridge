@@ -76,7 +76,6 @@ export type AdminSection =
   | 'offer-letter-template-edit'
   | 'loan-disbursements'
   | 'active-loans'
-  | 'interest-adjustments'
   | 'repayments'
   | 'repayment-bulk'
   | 'repayment-agents'

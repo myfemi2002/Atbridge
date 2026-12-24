@@ -369,7 +369,6 @@ export const AdminDashboardPage: React.FC = () => {
     'offer-letter-template-edit': ['loan_offers.manage_templates'],
     'loan-disbursements': ['loan_disbursements.view'],
     'active-loans': ['active_loans.view'],
-    'interest-adjustments': ['interest_adjustments.view'],
     repayments: ['repayments.view'],
     'repayment-bulk': ['repayments.import'],
     'repayment-agents': ['repayments.manage_agents'],
@@ -418,7 +417,6 @@ export const AdminDashboardPage: React.FC = () => {
     ['offer-letters', 'Offer Letters', 'draft', 'loan_offers.view'],
     ['loan-disbursements', 'Loan Disbursement', 'payments', 'loan_disbursements.view'],
     ['active-loans', 'Active Loans', 'account_balance', 'active_loans.view'],
-    ['interest-adjustments', 'Interest Adjustment', 'tune', 'interest_adjustments.view'],
     ['repayments', 'Repayments', 'receipt_long', 'repayments.view'],
     ['loan-recovery', 'Loan Recovery', 'support_agent', 'loan_recovery.view'],
     ['settled-loans', 'Settled Loans', 'task_alt', 'settled_loans.view'],
@@ -579,7 +577,6 @@ export const AdminDashboardPage: React.FC = () => {
     'offer-letter-template-edit': 'Edit Offer Letter Template',
     'loan-disbursements': 'Loan Disbursement',
     'active-loans': 'Active Loans',
-    'interest-adjustments': 'Interest Adjustments',
     repayments: 'Repayments',
     'repayment-bulk': 'Bulk Repayments',
     'repayment-agents': 'Collection Agents',
@@ -1631,7 +1628,6 @@ export const AdminDashboardPage: React.FC = () => {
           {adminSection === 'offer-letter-template-edit' && adminOfferLetterTemplateId && <AdminOfferLetterTemplateEditorPage templateId={adminOfferLetterTemplateId} />}
           {adminSection === 'loan-disbursements' && <AdminLoanDisbursementPage />}
           {adminSection === 'active-loans' && <AdminActiveLoansPage />}
-          {adminSection === 'interest-adjustments' && <AdminLoanUnavailablePage title="Interest Adjustments" description="Interest adjustments use an independent approval workflow and are not fabricated in this navigation placeholder." />}
           {adminSection === 'repayments' && <AdminRepaymentsPage can={can} />}
           {adminSection === 'repayment-bulk' && <AdminBulkRepaymentsPage can={can} />}
           {adminSection === 'repayment-agents' && <AdminCollectionAgentsPage can={can} />}

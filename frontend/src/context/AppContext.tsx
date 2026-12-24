@@ -309,7 +309,6 @@ const adminSectionFromPath = (pathname: string): AdminSection => {
     'offer-letter-templates': 'offer-letter-templates',
     'loan-disbursements': 'loan-disbursements',
     'active-loans': 'active-loans',
-    'interest-adjustments': 'interest-adjustments',
     repayments: 'repayments',
     'repayments/bulk': 'repayment-bulk',
     'repayments/agents': 'repayment-agents',
