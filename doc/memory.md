@@ -2,6 +2,13 @@
 
 This file is the durable project context for coding agents. It contains requirements and decisions, not credentials or customer records. Update it as work progresses; do not treat assumptions as confirmed facts.
 
+## 2026-12-24 module management completion audit
+- `c4e8b0a1d6f2` uses SQLite batch recreation for its foreign-key column additions; PostgreSQL retains direct column additions. A fresh isolated SQLite upgrade reaches the module-management head without a reset.
+- Module seeding removes stale registry-managed dependency rows. Active loans, repayments and settled loans remain servicing-safe when new lending is paused; products, applications, approvals and disbursements follow the parent pause.
+- The shared module guard covers relevant direct API reads, writes, workflow actions and downloads, while explicit permission checks remain responsible for 403 authorization responses.
+- Availability refreshes on route changes, focus/visibility changes and an eight-second interval. Super Admin navigation remains visible for disabled modules.
+- Interest Adjustment is operational but disabled by default; its existing workflows are registry-controlled and do not alter product defaults.
+
 ## 2026-12-20 unified collection decision
 - Collection agents operate through the existing staff/admin login and portal. Do not create a separate agent portal, mobile app, authentication flow or password store.
 - Existing staff accounts can receive multiple roles through `UserRole`; collection-specific operational data belongs in `CollectionAgentProfile`.

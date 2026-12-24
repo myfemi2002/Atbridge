@@ -2,6 +2,13 @@
 
 Status legend: `[ ]` pending/unverified; `[x]` completed with recorded evidence. Add status BLOCKED/IN PROGRESS and evidence inline when actual work starts. No implementation task is marked complete by this documentation pack. Do not start production or reuse source without agreed rights. Read AGENTS.md and rules.md.
 
+## 2026-12-24 - Module management completion audit
+- [x] Fixed SQLite migration compatibility at `c4e8b0a1d6f2` with named foreign keys and dialect-specific batch recreation; the existing smoke database was not reset.
+- [x] Reconciled stale dependencies and preserved active-loan, repayment and settlement servicing while new lending is paused.
+- [x] Extended central enforcement across relevant KYC, lending, offer, credit, recovery, repayment, settlement and interest-adjustment endpoints.
+- [x] Added eight-second availability polling, focus/visibility refresh and Super Admin visibility of disabled modules.
+- Verification: backend `py -m pytest -q` -> 25 passed, 1 skipped; frontend lint/build passed. Isolated SQLite upgrade reaches `y1z2a3b4c5d6`; PostgreSQL and browser acceptance remain pending.
+
 ## 2026-12-21 - KYC Management completion
 - [x] Database-backed KYC queue with status summaries, search and pagination.
 - [x] Dedicated KYC review page with checklist progress, reviewer assignment and audited decisions.

@@ -33,7 +33,7 @@ from .schemas import ApplicationInterestAdjustmentIn, CreditAssessmentAssignment
 from .security import hash_password, new_reset_token, new_session_values, token_digest, verify_password
 from .credit_assessment import assessment_payload, render_credit_assessment_pdf, run_credit_assessment, seed_credit_reference_data
 from .models import Module, ModuleDependency, ModuleHistory
-from .module_management import availability, ensure_module_enabled, module_snapshot, seed_modules, update_module
+from .module_management import availability, ensure_module_enabled, module_snapshot, operational_for_portal, seed_modules, update_module
 from .schemas import ModuleAvailabilityOut, ModuleBulkUpdateIn, ModuleHistoryOut, ModuleOut, ModuleUpdateIn
 
 settings = get_settings()
@@ -1240,6 +1240,7 @@ def submit_onboarding(payload: OnboardingSubmitIn, auth=Depends(require_csrf), d
 @app.get("/api/v1/customer/kyc")
 def customer_kyc_status(user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_customer(user)
+    ensure_module_enabled(db, user, "kyc", "customer")
     review = db.scalar(select(KycReview).where(KycReview.customer_id == user.id))
     if not review:
         onboarding = onboarding_status_payload(db, user)
@@ -1253,6 +1254,7 @@ def customer_kyc_status(user: User = Depends(current_user), db: Session = Depend
 def customer_kyc_resubmit(payload: KycResubmitIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
     require_customer(user)
+    ensure_module_enabled(db, user, "kyc", "customer")
     review = db.scalar(select(KycReview).where(KycReview.customer_id == user.id))
     if not review:
         raise HTTPException(status_code=404, detail="There is no KYC review to resubmit")
@@ -1457,6 +1459,7 @@ def product_quote(product_id: int, amount: Decimal, term_months: int, db: Sessio
 
 @app.get("/api/v1/admin/loan-products", response_model=list[LoanProductOut])
 def admin_products(user: User = Depends(require_roles("super_admin", "administrator")), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "loan-products", "admin")
     return list(db.scalars(select(LoanProduct).order_by(LoanProduct.name)))
 
 
@@ -2021,6 +2024,7 @@ def admin_kyc_queue(q: str = "", status_filter: str = "all", category: str = "al
 
 @app.get("/api/v1/admin/kyc/summary")
 def admin_kyc_summary(branch: str = "all", actor: User = Depends(require_permissions("kyc.queue.view", "kyc.dashboard.view", "customers.verification.review", any_permission=True)), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, actor, "kyc", "admin")
     staff_branch = _kyc_staff_branch(db, actor)
     effective_branch = staff_branch or (branch if branch != "all" else None)
     status_expression = func.coalesce(KycReview.status, CustomerProfile.kyc_status, "pending")
@@ -2058,6 +2062,7 @@ def admin_kyc_summary(branch: str = "all", actor: User = Depends(require_permiss
 
 @app.get("/api/v1/admin/kyc/reviewers")
 def admin_kyc_reviewers(actor: User = Depends(require_permissions("kyc.assign")), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, actor, "kyc", "admin")
     query = select(User).where(User.role != "customer", User.is_active.is_(True)).order_by(User.first_name, User.last_name)
     staff_branch = _kyc_staff_branch(db, actor)
     reviewers = list(db.scalars(query))
@@ -2068,6 +2073,7 @@ def admin_kyc_reviewers(actor: User = Depends(require_permissions("kyc.assign"))
 
 @app.get("/api/v1/admin/kyc/reports")
 def admin_kyc_reports(status_filter: str = "all", category: str = "all", branch: str = "all", reviewer_id: int | None = None, date_from: str | None = None, date_to: str | None = None, actor: User = Depends(require_permissions("kyc.reports.view")), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, actor, "kyc", "admin")
     result = admin_kyc_queue(status_filter=status_filter, category=category, branch=branch, reviewer_id=reviewer_id, date_from=date_from, date_to=date_to, skip=0, limit=100, actor=actor, db=db)
     rows = result["items"]
     category_counts: dict[str, int] = {}
@@ -2095,6 +2101,7 @@ def export_kyc_report(status_filter: str = "all", category: str = "all", branch:
 
 @app.get("/api/v1/admin/kyc/{customer_id}/history")
 def admin_kyc_history(customer_id: int, actor: User = Depends(require_permissions("kyc.audit.view")), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, actor, "kyc", "admin")
     customer = db.get(User, customer_id)
     if not customer or customer.role != "customer": raise HTTPException(status_code=404, detail="Customer not found")
     _ensure_kyc_scope(actor, customer, db)
@@ -2111,6 +2118,7 @@ def list_kyc_requirements(_: User = Depends(require_permissions("kyc.configurati
 
 @app.get("/api/v1/admin/kyc/configuration/{requirement_id}/versions")
 def list_kyc_requirement_versions(requirement_id: int, _: User = Depends(require_permissions("kyc.configuration.view")), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, _, "kyc", "admin")
     requirement = db.get(KycRequirement, requirement_id)
     if not requirement:
         raise HTTPException(status_code=404, detail="KYC requirement not found")
@@ -2122,6 +2130,7 @@ def list_kyc_requirement_versions(requirement_id: int, _: User = Depends(require
 
 @app.get("/api/v1/admin/kyc/{customer_id}")
 def admin_kyc_review(customer_id: int, _: User = Depends(require_permissions("kyc.customer.view", "customers.verification.review", any_permission=True)), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, _, "kyc", "admin")
     customer = db.get(User, customer_id)
     if not customer or customer.role != "customer": raise HTTPException(status_code=404, detail="Customer not found")
     _ensure_kyc_scope(_, customer, db)
@@ -2133,6 +2142,7 @@ def admin_kyc_review(customer_id: int, _: User = Depends(require_permissions("ky
 @app.post("/api/v1/admin/kyc/{customer_id}/assign")
 def assign_kyc_reviewer(customer_id: int, payload: KycAssignIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, actor = auth; require_permissions("kyc.assign")(actor, db)
+    ensure_module_enabled(db, actor, "kyc", "admin")
     customer = db.get(User, customer_id)
     if not customer or customer.role != "customer": raise HTTPException(status_code=404, detail="Customer not found")
     _ensure_kyc_scope(actor, customer, db)
@@ -2154,6 +2164,7 @@ def assign_kyc_reviewer(customer_id: int, payload: KycAssignIn, auth=Depends(req
 @app.patch("/api/v1/admin/kyc/{customer_id}/checks/{check_id}")
 def review_kyc_check(customer_id: int, check_id: int, payload: KycCheckReviewIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, actor = auth
+    ensure_module_enabled(db, actor, "kyc", "admin")
     customer = db.get(User, customer_id); review = db.scalar(select(KycReview).where(KycReview.customer_id == customer_id)); check = db.get(KycReviewCheck, check_id)
     if not customer or customer.role != "customer" or not review or not check or check.review_id != review.id: raise HTTPException(status_code=404, detail="KYC check not found")
     _ensure_kyc_scope(actor, customer, db)
@@ -2173,6 +2184,7 @@ def review_kyc_check(customer_id: int, check_id: int, payload: KycCheckReviewIn,
 @app.post("/api/v1/admin/kyc/{customer_id}/request-information")
 def request_kyc_information(customer_id: int, payload: KycInformationRequestIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, actor = auth
+    ensure_module_enabled(db, actor, "kyc", "admin")
     customer = db.get(User, customer_id)
     if not customer or customer.role != "customer": raise HTTPException(status_code=404, detail="Customer not found")
     _ensure_kyc_scope(actor, customer, db)
@@ -2192,6 +2204,7 @@ def request_kyc_information(customer_id: int, payload: KycInformationRequestIn, 
 @app.post("/api/v1/admin/kyc/{customer_id}/decision")
 def decide_kyc_review(customer_id: int, payload: KycDecisionIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, actor = auth
+    ensure_module_enabled(db, actor, "kyc", "admin")
     required_permission = "kyc.approve" if payload.status == "verified" else "kyc.reject" if payload.status == "rejected" else "kyc.review"
     require_permissions(required_permission)(actor, db)
     customer = db.get(User, customer_id)
@@ -2220,6 +2233,7 @@ def decide_kyc_review(customer_id: int, payload: KycDecisionIn, auth=Depends(req
 @app.post("/api/v1/admin/kyc/{customer_id}/reverify")
 def reverify_kyc_customer(customer_id: int, payload: KycReverifyIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, actor = auth
+    ensure_module_enabled(db, actor, "kyc", "admin")
     require_permissions("kyc.reverify")(actor, db)
     customer = db.get(User, customer_id)
     if not customer or customer.role != "customer":
@@ -2254,6 +2268,7 @@ def reverify_kyc_customer(customer_id: int, payload: KycReverifyIn, auth=Depends
 @app.patch("/api/v1/admin/kyc/documents/{document_id}")
 def review_kyc_document(document_id: int, payload: KycDocumentReviewIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, actor = auth
+    ensure_module_enabled(db, actor, "kyc", "admin")
     require_permissions("kyc.documents.reject" if payload.status in {"rejected", "replacement_requested"} else "kyc.documents.verify")(actor, db)
     document = db.get(CustomerDocument, document_id)
     if not document: raise HTTPException(status_code=404, detail="Document not found")
@@ -2274,6 +2289,7 @@ def review_kyc_document(document_id: int, payload: KycDocumentReviewIn, auth=Dep
 @app.post("/api/v1/admin/kyc/configuration", response_model=KycRequirementOut, status_code=201)
 def create_kyc_requirement(payload: KycRequirementIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, actor = auth; require_permissions("kyc.configuration.publish" if payload.status == "active" else "kyc.configuration.manage")(actor, db)
+    ensure_module_enabled(db, actor, "kyc", "admin")
     if db.scalar(select(KycRequirement.id).where(KycRequirement.code == payload.code)): raise HTTPException(status_code=409, detail="Requirement code already exists")
     now = datetime.now(timezone.utc)
     requirement = KycRequirement(code=payload.code, name=payload.name.strip(), description=payload.description.strip(), category_code=payload.category_code.strip(), requirement_type=payload.requirement_type, mandatory=payload.mandatory, accepted_document_types_json=json.dumps(payload.accepted_document_types), verification_method=payload.verification_method, status=payload.status, applicable_product_ids_json=json.dumps(payload.applicable_product_ids), evidence_requirements_json=json.dumps(payload.evidence_requirements), validity_days=payload.validity_days, reverification_days=payload.reverification_days, effective_from=payload.effective_from, effective_to=payload.effective_to, published_by_id=actor.id if payload.status == "active" else None, published_at=now if payload.status == "active" else None, created_by_id=actor.id, updated_by_id=actor.id, created_at=now, updated_at=now)
@@ -2285,6 +2301,7 @@ def create_kyc_requirement(payload: KycRequirementIn, auth=Depends(require_csrf)
 @app.patch("/api/v1/admin/kyc/configuration/{requirement_id}", response_model=KycRequirementOut)
 def update_kyc_requirement(requirement_id: int, payload: KycRequirementIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, actor = auth; require_permissions("kyc.configuration.publish" if payload.status == "active" else "kyc.configuration.manage")(actor, db); requirement = db.get(KycRequirement, requirement_id)
+    ensure_module_enabled(db, actor, "kyc", "admin")
     if not requirement: raise HTTPException(status_code=404, detail="KYC requirement not found")
     for field in ("code", "name", "description", "category_code", "requirement_type", "mandatory", "verification_method", "status", "validity_days", "reverification_days", "effective_from", "effective_to"): setattr(requirement, field, getattr(payload, field) if not isinstance(getattr(payload, field), str) else getattr(payload, field).strip())
     requirement.accepted_document_types_json = json.dumps(payload.accepted_document_types); requirement.applicable_product_ids_json = json.dumps(payload.applicable_product_ids); requirement.evidence_requirements_json = json.dumps(payload.evidence_requirements); requirement.version += 1; requirement.updated_by_id = actor.id
@@ -2591,6 +2608,9 @@ def customer_available_product(db: Session, product_id: int) -> LoanProduct | No
     through the admin portal. Older products without a configuration continue
     to use the legacy is_published flag.
     """
+    loan_products_module = db.scalar(select(Module).where(Module.module_key == "loan-products"))
+    if not loan_products_module or not operational_for_portal(db, loan_products_module, "customer"):
+        return None
     product = db.get(LoanProduct, product_id)
     if not product:
         return None
@@ -2659,6 +2679,7 @@ def admin_managed_products(user: User = Depends(current_user), db: Session = Dep
 def create_product(payload: LoanProductManageIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
     require_roles("super_admin", "administrator")(user)
+    ensure_module_enabled(db, user, "loan-products", "admin")
     if payload.max_amount < payload.min_amount:
         raise HTTPException(status_code=422, detail="Maximum amount must be greater than minimum amount")
     if payload.term_days is not None and payload.term_days < 1:
@@ -2684,6 +2705,7 @@ def create_product(payload: LoanProductManageIn, auth=Depends(require_csrf), db:
 
 @app.get("/api/v1/admin/loan-products/{product_id}", response_model=LoanProductManageOut)
 def admin_product_detail(product_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "loan-products", "admin")
     ensure_permission(db, user, "loan_products.view", "applications.view", "loan_approvals.view", any_permission=True)
     product = db.get(LoanProduct, product_id)
     if not product:
@@ -2695,6 +2717,7 @@ def admin_product_detail(product_id: int, user: User = Depends(current_user), db
 def update_product(product_id: int, payload: LoanProductManageIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
     require_roles("super_admin", "administrator")(user)
+    ensure_module_enabled(db, user, "loan-products", "admin")
     product = db.get(LoanProduct, product_id)
     if not product:
         raise HTTPException(status_code=404, detail="Loan product not found")
@@ -2735,6 +2758,7 @@ def update_product(product_id: int, payload: LoanProductManageIn, auth=Depends(r
 
 
 def change_product_status(product_id: int, status_value: str, actor: User, db: Session) -> dict:
+    ensure_module_enabled(db, actor, "loan-products", "admin")
     product = db.get(LoanProduct, product_id)
     if not product:
         raise HTTPException(status_code=404, detail="Loan product not found")
@@ -2804,6 +2828,7 @@ def archive_product(product_id: int, auth=Depends(require_csrf), db: Session = D
 
 @app.get("/api/v1/admin/loan-products/{product_id}/versions", response_model=list[LoanProductVersionOut])
 def product_versions(product_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "loan-products", "admin")
     ensure_permission(db, user, "loan_products.view", "applications.view", "loan_approvals.view", any_permission=True)
     if not db.get(LoanProduct, product_id):
         raise HTTPException(status_code=404, detail="Loan product not found")
@@ -2812,6 +2837,7 @@ def product_versions(product_id: int, user: User = Depends(current_user), db: Se
 
 @app.get("/api/v1/admin/loan-products/{product_id}/applications", response_model=list[AdminLoanApplicationOut])
 def product_applications(product_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "loan-products", "admin")
     ensure_permission(db, user, "applications.view", "loan_approvals.view", any_permission=True)
     if not db.get(LoanProduct, product_id):
         raise HTTPException(status_code=404, detail="Loan product not found")
@@ -2923,11 +2949,13 @@ def automatic_offer_template(db: Session, product_id: int) -> tuple[OfferLetterT
 
 
 def offer_template_access(db: Session, user: User, write: bool = False) -> None:
+    ensure_module_enabled(db, user, "offer-letters", "admin")
     ensure_permission(db, user, "loan_offers.manage_templates" if write else "loan_offers.view", "loan_offers.manage_templates", any_permission=True)
 
 
 @app.get("/api/v1/admin/offers")
 def admin_generated_offers(status_filter: str | None = None, search: str | None = None, skip: int = 0, limit: int = 25, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "offer-letters", "admin")
     ensure_permission(db, user, "loan_offers.view")
     limit = min(max(limit, 1), 100)
     query = select(LoanOffer).order_by(LoanOffer.issued_at.desc(), LoanOffer.version.desc())
@@ -2951,6 +2979,7 @@ def admin_generated_offers(status_filter: str | None = None, search: str | None 
 
 @app.get("/api/v1/admin/offers/{offer_id}")
 def admin_generated_offer_detail(offer_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "offer-letters", "admin")
     ensure_permission(db, user, "loan_offers.view")
     offer = db.get(LoanOffer, offer_id)
     if not offer:
@@ -2966,6 +2995,7 @@ def admin_generated_offer_detail(offer_id: int, user: User = Depends(current_use
 @app.post("/api/v1/admin/offers/{offer_id}/withdraw", response_model=OfferOut)
 def withdraw_generated_offer(offer_id: int, payload: ApplicationActionIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "offer-letters", "admin")
     ensure_permission(db, user, "loan_offers.withdraw")
     offer = db.get(LoanOffer, offer_id)
     if not offer:
@@ -2987,6 +3017,7 @@ def withdraw_generated_offer(offer_id: int, payload: ApplicationActionIn, auth=D
 @app.post("/api/v1/admin/offers/{offer_id}/reissue", response_model=OfferOut)
 def reissue_generated_offer(offer_id: int, payload: ApplicationActionIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "offer-letters", "admin")
     ensure_permission(db, user, "loan_offers.reissue")
     previous = db.get(LoanOffer, offer_id)
     if not previous:
@@ -3384,6 +3415,7 @@ def create_application_draft(payload: LoanApplicationDraftIn, auth=Depends(requi
     _, user = auth
     if user.role != "customer":
         raise HTTPException(status_code=403, detail="Customer account required")
+    ensure_module_enabled(db, user, "loan-applications", "customer")
     if payload.product_id is not None and not db.get(LoanProduct, payload.product_id):
         raise HTTPException(status_code=404, detail="Loan product not found")
     draft = LoanApplicationDraft(customer_id=user.id, product_id=payload.product_id, data_json=json.dumps(payload.data))
@@ -3396,6 +3428,7 @@ def create_application_draft(payload: LoanApplicationDraftIn, auth=Depends(requi
 @app.patch("/api/v1/customer/loan-applications/drafts/{draft_id}", response_model=LoanApplicationDraftOut)
 def update_application_draft(draft_id: int, payload: LoanApplicationDraftIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "loan-applications", "customer")
     draft = db.get(LoanApplicationDraft, draft_id)
     if not draft or draft.customer_id != user.id or draft.status != "draft":
         raise HTTPException(status_code=404, detail="Application draft not found")
@@ -3409,6 +3442,7 @@ def update_application_draft(draft_id: int, payload: LoanApplicationDraftIn, aut
 @app.post("/api/v1/customer/loan-applications/drafts/{draft_id}/submit", response_model=LoanApplicationOut, status_code=201)
 def submit_application_draft(draft_id: int, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "loan-applications", "customer")
     draft = db.get(LoanApplicationDraft, draft_id)
     if not draft or draft.customer_id != user.id or draft.status != "draft":
         raise HTTPException(status_code=404, detail="Application draft not found")
@@ -3453,6 +3487,7 @@ def submit_application_draft(draft_id: int, auth=Depends(require_csrf), db: Sess
 
 @app.get("/api/v1/loan-applications", response_model=list[LoanApplicationOut])
 def list_applications(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "loan-applications", "customer" if user.role == "customer" else "admin")
     query = select(LoanApplication)
     if user.role == "customer":
         query = query.where(LoanApplication.applicant_id == user.id)
@@ -3487,18 +3522,21 @@ def admin_loan_approvals(user: User = Depends(current_user), db: Session = Depen
 
 @app.get("/api/v1/admin/loan-approvals/count")
 def admin_loan_approval_count(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "loan-approvals", "admin")
     ensure_permission(db, user, "loan_approvals.view")
     return {"count": db.scalar(select(func.count(LoanApplication.id)).where(LoanApplication.status.in_(APPROVAL_PENDING_STATUSES))) or 0}
 
 
 @app.get("/api/v1/admin/loan-applications/count")
 def admin_loan_application_count(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "loan-applications", "admin")
     ensure_permission(db, user, "applications.view")
     return {"count": db.scalar(select(func.count(LoanApplication.id)).where(LoanApplication.status.in_(APPLICATION_PENDING_STATUSES))) or 0}
 
 
 @app.get("/api/v1/admin/loan-applications/{application_id}", response_model=AdminLoanApplicationOut)
 def admin_application_detail(application_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "loan-applications", "admin")
     ensure_permission(db, user, "applications.view", "loan_approvals.view", any_permission=True)
     application = db.get(LoanApplication, application_id)
     if not application:
@@ -3508,6 +3546,7 @@ def admin_application_detail(application_id: int, user: User = Depends(current_u
 
 @app.get("/api/v1/customer/loan-applications/{application_id}", response_model=LoanApplicationOut)
 def customer_application_detail(application_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "loan-applications", "customer")
     application = db.get(LoanApplication, application_id)
     if not application or application.applicant_id != user.id or user.role != "customer":
         raise HTTPException(status_code=404, detail="Application not found")
@@ -3516,6 +3555,7 @@ def customer_application_detail(application_id: int, user: User = Depends(curren
 
 @app.get("/api/v1/customer/loan-applications/{application_id}/history", response_model=list[LoanApplicationStatusHistoryOut])
 def customer_application_history(application_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "loan-applications", "customer")
     application = db.get(LoanApplication, application_id)
     if not application or application.applicant_id != user.id or user.role != "customer":
         raise HTTPException(status_code=404, detail="Application not found")
@@ -3525,6 +3565,7 @@ def customer_application_history(application_id: int, user: User = Depends(curre
 @app.post("/api/v1/customer/loan-applications/{application_id}/withdraw", response_model=LoanApplicationOut)
 def withdraw_customer_application(application_id: int, payload: ApplicationActionIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "loan-applications", "customer")
     application = db.get(LoanApplication, application_id)
     if not application or application.applicant_id != user.id or user.role != "customer":
         raise HTTPException(status_code=404, detail="Application not found")
@@ -3539,6 +3580,7 @@ def withdraw_customer_application(application_id: int, payload: ApplicationActio
 @app.post("/api/v1/admin/loan-applications/{application_id}/request-correction", response_model=LoanApplicationOut)
 def request_application_correction(application_id: int, payload: LoanApplicationCorrectionIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "loan-applications", "admin")
     ensure_permission(db, user, "applications.request_correction", "loan_approvals.return_for_review", any_permission=True)
     application = db.get(LoanApplication, application_id)
     if not application:
@@ -3555,6 +3597,7 @@ def request_application_correction(application_id: int, payload: LoanApplication
 @app.post("/api/v1/customer/loan-applications/{application_id}/resubmit", response_model=LoanApplicationOut)
 def resubmit_customer_application(application_id: int, payload: ApplicationActionIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "loan-applications", "customer")
     application = db.get(LoanApplication, application_id)
     if not application or application.applicant_id != user.id or user.role != "customer":
         raise HTTPException(status_code=404, detail="Application not found")
@@ -3568,6 +3611,7 @@ def resubmit_customer_application(application_id: int, payload: ApplicationActio
 
 @app.get("/api/v1/admin/loan-applications/{application_id}/history", response_model=list[LoanApplicationStatusHistoryOut])
 def admin_application_history(application_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "loan-applications", "admin")
     ensure_permission(db, user, "applications.view", "loan_approvals.view", any_permission=True)
     if not db.get(LoanApplication, application_id):
         raise HTTPException(status_code=404, detail="Application not found")
@@ -3578,6 +3622,7 @@ def admin_application_history(application_id: int, user: User = Depends(current_
 @app.post("/api/v1/admin/loan-applications/{application_id}/submit-for-approval", response_model=LoanApplicationOut)
 def submit_for_approval(application_id: int, payload: ApplicationActionIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "loan-applications", "admin")
     ensure_permission(db, user, "applications.forward_for_approval")
     application = db.get(LoanApplication, application_id)
     if not application:
@@ -3599,6 +3644,7 @@ def submit_for_approval(application_id: int, payload: ApplicationActionIn, auth=
 @app.post("/api/v1/admin/loan-applications/{application_id}/interest-adjustment", response_model=LoanApplicationOut)
 def propose_application_interest_adjustment(application_id: int, payload: ApplicationInterestAdjustmentIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "interest-adjustments", "admin")
     ensure_permission(db, user, "applications.adjust_interest")
     application = db.get(LoanApplication, application_id)
     if not application or application.status not in {"submitted", "under_review", *APPROVAL_PENDING_STATUSES}:
@@ -3635,6 +3681,7 @@ def approve_application_interest_adjustment(application_id: int, payload: Applic
 @app.post("/api/v1/admin/loan-applications/{application_id}/approve", response_model=OfferOut)
 def approve_application(application_id: int, payload: ApplicationActionIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "loan-approvals", "admin")
     ensure_permission(db, user, "loan_approvals.approve")
     application = db.scalar(select(LoanApplication).where(LoanApplication.id == application_id).with_for_update())
     if not application or application.status not in APPROVAL_PENDING_STATUSES:
@@ -3685,6 +3732,7 @@ def approve_application(application_id: int, payload: ApplicationActionIn, auth=
 
 @app.get("/api/v1/admin/loan-applications/{application_id}/offer-letter-templates")
 def application_offer_letter_templates(application_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "offer-letters", "admin")
     ensure_permission(db, user, "loan_approvals.view", "loan_approvals.approve", "applications.view", any_permission=True)
     application = db.get(LoanApplication, application_id)
     if not application:
@@ -3695,6 +3743,7 @@ def application_offer_letter_templates(application_id: int, user: User = Depends
 @app.post("/api/v1/admin/loan-applications/{application_id}/reject", response_model=LoanApplicationOut)
 def reject_application(application_id: int, payload: ApplicationActionIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "loan-applications", "admin")
     ensure_permission(db, user, "loan_approvals.reject")
     application = db.get(LoanApplication, application_id)
     if not application or application.status not in {"submitted", *APPROVAL_PENDING_STATUSES}:
@@ -3709,6 +3758,7 @@ def reject_application(application_id: int, payload: ApplicationActionIn, auth=D
 
 @app.get("/api/v1/loan-applications/{application_id}/offer", response_model=OfferOut)
 def get_offer(application_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "offer-letters", "customer" if user.role == "customer" else "admin")
     application = db.get(LoanApplication, application_id)
     if not application:
         raise HTTPException(status_code=404, detail="Application not found")
@@ -3741,6 +3791,7 @@ def customer_offer_letters(user: User = Depends(current_user), db: Session = Dep
     """
     if user.role != "customer":
         raise HTTPException(status_code=403, detail="Customer access required")
+    ensure_module_enabled(db, user, "offer-letters", "customer")
     applications = db.scalars(select(LoanApplication).where(LoanApplication.applicant_id == user.id)).all()
     offers = []
     for application in applications:
@@ -3754,6 +3805,7 @@ def customer_offer_letters(user: User = Depends(current_user), db: Session = Dep
 @app.post("/api/v1/loan-applications/{application_id}/accept-offer", response_model=OfferOut)
 def accept_offer(application_id: int, request: Request, payload: OfferAcceptanceIn | None = None, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "offer-letters", "customer")
     application = db.get(LoanApplication, application_id)
     if not application or application.applicant_id != user.id or user.role != "customer":
         raise HTTPException(status_code=404, detail="Application not found")
@@ -3808,6 +3860,7 @@ def accept_offer(application_id: int, request: Request, payload: OfferAcceptance
 @app.post("/api/v1/loan-applications/{application_id}/decline-offer", response_model=OfferOut)
 def decline_offer(application_id: int, payload: ApplicationActionIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "offer-letters", "customer")
     application = db.get(LoanApplication, application_id)
     if not application or application.applicant_id != user.id or user.role != "customer":
         raise HTTPException(status_code=404, detail="Application not found")
@@ -3825,6 +3878,7 @@ def decline_offer(application_id: int, payload: ApplicationActionIn, auth=Depend
 
 @app.get("/api/v1/customer/loan-applications/{application_id}/offer/document")
 def customer_offer_document(application_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "offer-letters", "customer")
     application = db.get(LoanApplication, application_id)
     if not application or application.applicant_id != user.id or user.role != "customer":
         raise HTTPException(status_code=404, detail="Application not found")
@@ -3840,6 +3894,7 @@ def customer_offer_document(application_id: int, user: User = Depends(current_us
 
 @app.get("/api/v1/customer/loan-applications/{application_id}/offer/download")
 def customer_offer_download(application_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "offer-letters", "customer")
     application = db.get(LoanApplication, application_id)
     if not application or application.applicant_id != user.id or user.role != "customer":
         raise HTTPException(status_code=404, detail="Application not found")
@@ -3857,6 +3912,7 @@ def customer_offer_download(application_id: int, user: User = Depends(current_us
 
 @app.get("/api/v1/customer/loan-applications/{application_id}/offer/accepted-document")
 def customer_accepted_offer_document(application_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "offer-letters", "customer")
     application = db.get(LoanApplication, application_id)
     if not application or application.applicant_id != user.id or user.role != "customer":
         raise HTTPException(status_code=404, detail="Application not found")
@@ -3869,6 +3925,7 @@ def customer_accepted_offer_document(application_id: int, user: User = Depends(c
 
 @app.get("/api/v1/customer/loan-applications/{application_id}/offer/accepted-download")
 def customer_accepted_offer_download(application_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "offer-letters", "customer")
     application = db.get(LoanApplication, application_id)
     if not application or application.applicant_id != user.id or user.role != "customer":
         raise HTTPException(status_code=404, detail="Application not found")
@@ -3883,6 +3940,7 @@ def customer_accepted_offer_download(application_id: int, user: User = Depends(c
 
 @app.get("/api/v1/admin/loan-applications/{application_id}/offer/document")
 def admin_offer_document(application_id: int, auth=Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, auth, "offer-letters", "admin")
     ensure_permission(db, auth, "loan_offers.view")
     application = db.get(LoanApplication, application_id)
     offer = current_offer(db, application_id) if application else None
@@ -3897,6 +3955,7 @@ def admin_offer_document(application_id: int, auth=Depends(current_user), db: Se
 
 @app.get("/api/v1/admin/loan-applications/{application_id}/offer/accepted-document")
 def admin_accepted_offer_document(application_id: int, auth=Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, auth, "offer-letters", "admin")
     ensure_permission(db, auth, "loan_offers.view")
     application = db.get(LoanApplication, application_id)
     offer = current_offer(db, application_id, ("accepted",)) if application else None
@@ -3908,6 +3967,7 @@ def admin_accepted_offer_document(application_id: int, auth=Depends(current_user
 
 @app.get("/api/v1/admin/loan-applications/{application_id}/offer/acceptance")
 def admin_offer_acceptance(application_id: int, auth=Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, auth, "offer-letters", "admin")
     ensure_permission(db, auth, "loan_offers.view")
     application = db.get(LoanApplication, application_id)
     offer = current_offer(db, application_id) if application else None
@@ -3935,6 +3995,7 @@ def admin_offer_acceptance(application_id: int, auth=Depends(current_user), db: 
 def disburse_application(application_id: int, payload: DisbursementIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
     require_roles("super_admin", "administrator", "accountant")(user)
+    ensure_module_enabled(db, user, "loan-disbursements", "admin")
     application = db.get(LoanApplication, application_id)
     if not application or application.status != "offer_accepted":
         raise HTTPException(status_code=409, detail="Disbursement requires an accepted offer")
@@ -3973,6 +4034,7 @@ def disburse_application(application_id: int, payload: DisbursementIn, auth=Depe
 
 @app.get("/api/v1/loans", response_model=list[LoanOut])
 def list_loans(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "active-loans", "customer" if user.role == "customer" else "admin")
     query = select(Loan)
     if user.role == "customer":
         query = query.where(Loan.customer_id == user.id)
@@ -3983,6 +4045,7 @@ def list_loans(user: User = Depends(current_user), db: Session = Depends(get_db)
 
 @app.get("/api/v1/loans/{loan_id}", response_model=LoanOut)
 def loan_detail(loan_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "active-loans", "customer" if user.role == "customer" else "admin")
     loan = db.get(Loan, loan_id)
     if not loan:
         raise HTTPException(status_code=404, detail="Loan not found")
@@ -3995,6 +4058,7 @@ def loan_detail(loan_id: int, user: User = Depends(current_user), db: Session = 
 
 @app.get("/api/v1/loans/{loan_id}/statement", response_model=LoanStatementOut)
 def loan_statement(loan_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "active-loans", "customer" if user.role == "customer" else "admin")
     loan = db.get(Loan, loan_id)
     if not loan or (user.role == "customer" and loan.customer_id != user.id):
         raise HTTPException(status_code=404, detail="Loan not found")
@@ -4280,6 +4344,7 @@ def _recovery_summary(db: Session, rows: list[dict], as_of: date) -> dict:
 
 @app.get("/api/v1/admin/loan-recovery")
 def loan_recovery_queue(q: str = "", status_filter: str = "", branch: str = "", aging: str = "", skip: int = 0, limit: int = 50, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "loan-recovery", "admin")
     ensure_permission(db, user, "loan_recovery.view")
     as_of = date.today()
     all_rows = [item for item in _sync_recovery_cases(db, user, as_of) if _recovery_branch_allowed(db, user, item["customer"])]
@@ -4304,6 +4369,7 @@ def loan_recovery_queue(q: str = "", status_filter: str = "", branch: str = "", 
 @app.get("/api/v1/admin/loan-recovery/summary")
 def loan_recovery_summary(user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Compatibility endpoint for dashboard clients that request summary separately."""
+    ensure_module_enabled(db, user, "loan-recovery", "admin")
     ensure_permission(db, user, "loan_recovery.view")
     as_of = date.today()
     rows = [item for item in _sync_recovery_cases(db, user, as_of) if _recovery_branch_allowed(db, user, item["customer"])]
@@ -4314,6 +4380,7 @@ def loan_recovery_summary(user: User = Depends(current_user), db: Session = Depe
 
 @app.get("/api/v1/admin/loan-recovery/{case_id}")
 def loan_recovery_case(case_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "loan-recovery", "admin")
     ensure_permission(db, user, "loan_recovery.view")
     case = db.get(RecoveryCase, case_id)
     if not case:
@@ -4371,6 +4438,7 @@ def add_recovery_promise(case_id: int, payload: RecoveryPromiseIn, auth=Depends(
 @app.post("/api/v1/loans/{loan_id}/repayments", response_model=RepaymentOut, status_code=201)
 def record_repayment(loan_id: int, payload: RepaymentIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "repayments", "customer" if user.role == "customer" else "admin")
     loan = db.get(Loan, loan_id)
     if not loan or (user.role == "customer" and loan.customer_id != user.id):
         raise HTTPException(status_code=404, detail="Loan not found")
@@ -4393,6 +4461,7 @@ def record_repayment(loan_id: int, payload: RepaymentIn, auth=Depends(require_cs
 
 @app.get("/api/v1/admin/repayments/dashboard", response_model=RepaymentDashboardOut)
 def repayment_dashboard(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.view")
     today = date.today()
     week_end = today + timedelta(days=6)
@@ -4428,6 +4497,7 @@ def repayment_dashboard(user: User = Depends(current_user), db: Session = Depend
 
 @app.get("/api/v1/admin/repayments/loans/search", response_model=list[RepaymentLoanSearchOut])
 def search_repayment_loans(q: str = "", user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.view")
     query = q.strip().lower()
     result = []
@@ -4453,6 +4523,7 @@ def search_repayment_loans(q: str = "", user: User = Depends(current_user), db: 
 @app.post("/api/v1/admin/repayments", response_model=RepaymentOut, status_code=201)
 def admin_record_repayment(payload: RepaymentRecordIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.record", "collections.record", any_permission=True)
     loan = db.get(Loan, payload.loan_id)
     if not loan or loan.status not in {"active", "overdue"}:
@@ -4478,6 +4549,7 @@ def admin_record_repayment(payload: RepaymentRecordIn, auth=Depends(require_csrf
 @app.post("/api/v1/admin/repayments/{repayment_id}/verify", response_model=RepaymentOut)
 def verify_repayment(repayment_id: int, payload: RepaymentVerificationIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.verify")
     repayment = db.get(Repayment, repayment_id)
     if not repayment: raise HTTPException(status_code=404, detail="Repayment not found")
@@ -4492,6 +4564,7 @@ def verify_repayment(repayment_id: int, payload: RepaymentVerificationIn, auth=D
 @app.post("/api/v1/admin/repayments/{repayment_id}/reverse", response_model=RepaymentOut)
 def reverse_repayment(repayment_id: int, payload: RepaymentReversalIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.reverse")
     repayment = db.get(Repayment, repayment_id)
     if not repayment or repayment.status not in {"confirmed", "posted"}: raise HTTPException(status_code=404, detail="Posted repayment not found")
@@ -4534,6 +4607,7 @@ def reverse_repayment(repayment_id: int, payload: RepaymentReversalIn, auth=Depe
 
 @app.get("/api/v1/admin/loans/{loan_id}/repayment-details", response_model=RepaymentDetailOut)
 def repayment_details(loan_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.view")
     loan = db.get(Loan, loan_id)
     if not loan: raise HTTPException(status_code=404, detail="Loan not found")
@@ -4549,6 +4623,7 @@ def repayment_details(loan_id: int, user: User = Depends(current_user), db: Sess
 
 @app.get("/api/v1/admin/repayments/{repayment_id}/receipt")
 def repayment_receipt(repayment_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.view", "collections.receipts.view", any_permission=True)
     repayment = db.get(Repayment, repayment_id)
     if not repayment or repayment.status not in {"confirmed", "posted"}: raise HTTPException(status_code=404, detail="Confirmed receipt not found")
@@ -4564,6 +4639,7 @@ def repayment_receipt(repayment_id: int, user: User = Depends(current_user), db:
 
 @app.get("/api/v1/admin/collections/receipts")
 def collection_receipts(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "collections.receipts.view")
     agent_ids = _collection_agent_ids(db, user)
     return [{"id": item.id, "reference": item.reference, "receipt_reference": item.receipt_reference, "amount": str(money(item.amount)), "payment_date": item.payment_date, "status": item.status, "loan_id": item.loan_id} for item in db.scalars(select(Repayment).where(Repayment.collection_agent_id.in_(agent_ids), Repayment.status.in_(("confirmed", "posted"))).order_by(Repayment.received_at.desc()).limit(500))]
@@ -4571,6 +4647,7 @@ def collection_receipts(user: User = Depends(current_user), db: Session = Depend
 
 @app.get("/api/v1/loans/{loan_id}/repayments/{repayment_id}/receipt")
 def customer_repayment_receipt(loan_id: int, repayment_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "repayments", "customer" if user.role == "customer" else "admin")
     loan = db.get(Loan, loan_id)
     repayment = db.get(Repayment, repayment_id)
     if not loan or not repayment or repayment.loan_id != loan.id or (user.role == "customer" and loan.customer_id != user.id):
@@ -4706,6 +4783,7 @@ def _bulk_summary(rows: list[dict]) -> dict:
 
 @app.get("/api/v1/admin/repayments/import-template")
 def repayment_import_template(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.import")
     columns = ["Customer Reference", "Customer Name", "Loan Reference", "Payment Amount", "Payment Date", "Payment Method", "Transaction Reference", "Employer Reference", "Agent Reference", "Branch Reference", "Narration"]
     content = io.StringIO()
@@ -4718,6 +4796,7 @@ def repayment_import_template(user: User = Depends(current_user), db: Session = 
 @app.post("/api/v1/admin/repayments/imports/preview")
 async def preview_repayment_import(file: UploadFile = File(...), auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.import")
     content = await file.read()
     rows = _bulk_rows(content, file.filename or "repayments.csv")
@@ -4728,6 +4807,7 @@ async def preview_repayment_import(file: UploadFile = File(...), auth=Depends(re
 @app.post("/api/v1/admin/repayments/imports", status_code=201)
 async def create_repayment_import(file: UploadFile = File(...), branch: str | None = Form(default=None), auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.import")
     filename = file.filename or "repayments.csv"
     content = await file.read()
@@ -4750,12 +4830,14 @@ def _repayment_import_out(db: Session, batch: RepaymentImport) -> dict:
 
 @app.get("/api/v1/admin/repayments/imports")
 def list_repayment_imports(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.import")
     return [_repayment_import_out(db, item) for item in db.scalars(select(RepaymentImport).order_by(RepaymentImport.created_at.desc()).limit(100))]
 
 
 @app.get("/api/v1/admin/repayments/imports/{import_id}")
 def repayment_import_detail(import_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.import")
     batch = db.get(RepaymentImport, import_id)
     if not batch:
@@ -4768,6 +4850,7 @@ def repayment_import_detail(import_id: int, user: User = Depends(current_user), 
 @app.post("/api/v1/admin/repayments/imports/{import_id}/post")
 def post_repayment_import(import_id: int, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.confirm_import")
     batch = db.get(RepaymentImport, import_id)
     if not batch:
@@ -4795,6 +4878,7 @@ def post_repayment_import(import_id: int, auth=Depends(require_csrf), db: Sessio
 
 @app.get("/api/v1/admin/repayments/collection-agents")
 def collection_agents(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.view", "collections.agents.view", any_permission=True)
     scoped_ids = collection_scope_ids(db, user)
     query = select(User).where(User.role != "customer", User.is_active.is_(True)).order_by(User.first_name, User.last_name)
@@ -4811,6 +4895,7 @@ def collection_agents(user: User = Depends(current_user), db: Session = Depends(
 
 @app.get("/api/v1/admin/repayments/daily-collections")
 def daily_collections(collection_date: str | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.view", "collections.customers.view", any_permission=True)
     scoped_ids = collection_scope_ids(db, user)
     target = collection_date or date.today().isoformat()
@@ -4832,6 +4917,7 @@ def daily_collections(collection_date: str | None = None, user: User = Depends(c
 @app.post("/api/v1/admin/repayments/collection-agents", status_code=201)
 def create_collection_agent(payload: dict, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.manage_agents", "collections.agents.create", any_permission=True)
     staff_id = payload.get("user_id")
     agent = db.get(User, staff_id) if staff_id else None
@@ -4861,6 +4947,7 @@ def create_collection_agent(payload: dict, auth=Depends(require_csrf), db: Sessi
 
 @app.get("/api/v1/admin/collections/eligible-staff")
 def eligible_collection_staff(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.manage_agents", "collections.agents.create", any_permission=True)
     rows = []
     for item in db.scalars(select(User).where(User.role != "customer", User.is_active.is_(True)).order_by(User.first_name, User.last_name)):
@@ -4874,6 +4961,7 @@ def eligible_collection_staff(user: User = Depends(current_user), db: Session = 
 @app.patch("/api/v1/admin/collections/agents/{agent_id}")
 def update_collection_agent(agent_id: int, payload: dict, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.manage_agents", "collections.agents.update", any_permission=True)
     agent = db.get(User, agent_id)
     profile = db.scalar(select(CollectionAgentProfile).where(CollectionAgentProfile.user_id == agent_id))
@@ -4894,6 +4982,7 @@ def update_collection_agent(agent_id: int, payload: dict, auth=Depends(require_c
 
 @app.get("/api/v1/admin/repayments/assignments")
 def list_collection_assignments(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.view", "collections.customers.view", any_permission=True)
     scoped_ids = collection_scope_ids(db, user)
     output = []
@@ -4908,6 +4997,7 @@ def list_collection_assignments(user: User = Depends(current_user), db: Session 
 @app.post("/api/v1/admin/repayments/assignments", status_code=201)
 def create_collection_assignment(payload: dict, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.manage_agents", "collections.agents.assign", any_permission=True)
     agent = db.get(User, payload.get("agent_id"))
     agent_profile = db.scalar(select(CollectionAgentProfile).where(CollectionAgentProfile.user_id == payload.get("agent_id"), CollectionAgentProfile.is_active.is_(True)))
@@ -4930,6 +5020,7 @@ def create_collection_assignment(payload: dict, auth=Depends(require_csrf), db: 
 
 @app.get("/api/v1/admin/repayments/agent-remittances")
 def list_agent_remittances(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.view", "collections.remittances.view", any_permission=True)
     scoped_ids = collection_scope_ids(db, user)
     output = []
@@ -4944,6 +5035,7 @@ def list_agent_remittances(user: User = Depends(current_user), db: Session = Dep
 @app.post("/api/v1/admin/repayments/agent-remittances", status_code=201)
 def create_agent_remittance(payload: dict, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.record_remittance", "collections.remittances.create", any_permission=True)
     target_agent_id = payload.get("agent_id") or user.id
     agent = db.get(User, target_agent_id)
@@ -4968,6 +5060,7 @@ def create_agent_remittance(payload: dict, auth=Depends(require_csrf), db: Sessi
 @app.post("/api/v1/admin/repayments/agent-remittances/{remittance_id}/verify")
 def verify_agent_remittance(remittance_id: int, payload: dict, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.verify_remittance", "collections.remittances.verify", any_permission=True)
     item = db.get(AgentRemittance, remittance_id)
     if not item: raise HTTPException(status_code=404, detail="Agent remittance not found")
@@ -4990,6 +5083,7 @@ def _collection_agent_ids(db: Session, user: User) -> list[int]:
 
 @app.get("/api/v1/admin/collections/dashboard")
 def collection_dashboard(user: User = Depends(current_user), db: Session = Depends(get_db), collection_date: str | None = None):
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "collections.dashboard.view")
     agent_ids = _collection_agent_ids(db, user)
     target = collection_date or date.today().isoformat()
@@ -5016,6 +5110,7 @@ def collection_dashboard(user: User = Depends(current_user), db: Session = Depen
 
 @app.get("/api/v1/admin/collections/assigned-customers")
 def assigned_collection_customers(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "collections.customers.view")
     agent_ids = _collection_agent_ids(db, user)
     output = []
@@ -5034,6 +5129,7 @@ def assigned_collection_customers(user: User = Depends(current_user), db: Sessio
 
 @app.get("/api/v1/admin/collections/history")
 def collection_history(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "collections.history.view")
     agent_ids = _collection_agent_ids(db, user)
     output = []
@@ -5045,6 +5141,7 @@ def collection_history(user: User = Depends(current_user), db: Session = Depends
 
 @app.get("/api/v1/admin/repayments/employer-remittances")
 def list_employer_remittances(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.view")
     return [{"id": item.id, "reference": item.reference, "employer_reference": item.employer_reference, "amount_received": str(money(item.amount_received)), "amount_allocated": str(money(item.amount_allocated)), "unallocated_amount": str(money(item.unallocated_amount)), "remittance_date": item.remittance_date, "status": item.status, "transaction_reference": item.transaction_reference} for item in db.scalars(select(EmployerRemittance).order_by(EmployerRemittance.created_at.desc()).limit(200))]
 
@@ -5052,6 +5149,7 @@ def list_employer_remittances(user: User = Depends(current_user), db: Session = 
 @app.post("/api/v1/admin/repayments/employer-remittances", status_code=201)
 def create_employer_remittance(payload: dict, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.record_remittance")
     employer = str(payload.get("employer_reference", "")).strip(); amount = money(Decimal(str(payload.get("amount_received", "0"))))
     if not employer or amount <= 0: raise HTTPException(status_code=422, detail="Employer reference and positive amount are required")
@@ -5063,6 +5161,7 @@ def create_employer_remittance(payload: dict, auth=Depends(require_csrf), db: Se
 
 @app.get("/api/v1/admin/repayments/reconciliation")
 def repayment_reconciliation_dashboard(user: User = Depends(current_user), db: Session = Depends(get_db), channel: str | None = None):
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.reconcile_funds")
     query = select(Repayment).where(Repayment.status.in_(("confirmed", "posted")))
     if channel: query = query.where(Repayment.payment_method == channel)
@@ -5075,6 +5174,7 @@ def repayment_reconciliation_dashboard(user: User = Depends(current_user), db: S
 @app.post("/api/v1/admin/repayments/reconciliation", status_code=201)
 def create_repayment_reconciliation(payload: dict, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.reconcile_funds")
     expected = money(Decimal(str(payload.get("expected_amount", "0")))); received = money(Decimal(str(payload.get("received_amount", "0")))); matched = money(Decimal(str(payload.get("matched_amount", received))))
     if min(expected, received, matched) < 0 or matched > received: raise HTTPException(status_code=422, detail="Reconciliation amounts are inconsistent")
@@ -5085,6 +5185,7 @@ def create_repayment_reconciliation(payload: dict, auth=Depends(require_csrf), d
 
 @app.get("/api/v1/admin/repayments/reports/collections")
 def repayment_collection_report(user: User = Depends(current_user), db: Session = Depends(get_db), report: str = "summary", start_date: str | None = None, end_date: str | None = None, format: str = "json"):
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.reports")
     query = select(Repayment).where(Repayment.status.in_(("confirmed", "posted")))
     if start_date: query = query.where(Repayment.payment_date >= start_date)
@@ -5101,6 +5202,7 @@ def repayment_collection_report(user: User = Depends(current_user), db: Session 
 
 @app.get("/api/v1/admin/repayments/settings")
 def repayment_settings(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.settings")
     item = db.scalar(select(RepaymentSetting).where(RepaymentSetting.key == "default"))
     return json.loads(item.value_json) if item else {"verification_required_for": ["bank_transfer", "pos", "agent_collection", "salary_deduction", "cheque", "online_payment"], "receipt_prefix": "RCT", "bulk_import_max_rows": 5000, "agent_remittance_grace_days": 1}
@@ -5109,6 +5211,7 @@ def repayment_settings(user: User = Depends(current_user), db: Session = Depends
 @app.put("/api/v1/admin/repayments/settings")
 def update_repayment_settings(payload: dict, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "repayments", "admin")
     ensure_permission(db, user, "repayments.settings")
     if not isinstance(payload.get("verification_required_for", []), list) or int(payload.get("bulk_import_max_rows", 5000)) < 1: raise HTTPException(status_code=422, detail="Invalid repayment settings")
     item = db.scalar(select(RepaymentSetting).where(RepaymentSetting.key == "default"))
@@ -5456,6 +5559,7 @@ def _settlement_policy_payload(item: SettlementPolicy) -> dict:
 
 @app.get("/api/v1/admin/settled-loans/policies")
 def settlement_policies(product_id: int | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "settled-loans", "admin")
     ensure_permission(db, user, "settled_loans.view", "settled_loans.policy.manage", any_permission=True)
     query = select(SettlementPolicy).order_by(SettlementPolicy.product_id, SettlementPolicy.version.desc())
     if product_id: query = query.where(SettlementPolicy.product_id == product_id)
@@ -5464,7 +5568,7 @@ def settlement_policies(product_id: int | None = None, user: User = Depends(curr
 
 @app.post("/api/v1/admin/settled-loans/policies", status_code=201)
 def create_settlement_policy(payload: dict, auth=Depends(require_csrf), db: Session = Depends(get_db)):
-    _, user = auth; ensure_permission(db, user, "settled_loans.policy.manage")
+    _, user = auth; ensure_module_enabled(db, user, "settled-loans", "admin"); ensure_permission(db, user, "settled_loans.policy.manage")
     product = db.get(LoanProduct, payload.get("product_id"))
     if not product: raise HTTPException(status_code=404, detail="Loan product not found")
     version = int(db.scalar(select(func.coalesce(func.max(SettlementPolicy.version), 0)).where(SettlementPolicy.product_id == product.id)) or 0) + 1
@@ -5477,7 +5581,7 @@ def create_settlement_policy(payload: dict, auth=Depends(require_csrf), db: Sess
 
 @app.post("/api/v1/admin/settled-loans/policies/{policy_id}/activate")
 def activate_settlement_policy(policy_id: int, auth=Depends(require_csrf), db: Session = Depends(get_db)):
-    _, user = auth; ensure_permission(db, user, "settled_loans.policy.manage")
+    _, user = auth; ensure_module_enabled(db, user, "settled-loans", "admin"); ensure_permission(db, user, "settled_loans.policy.manage")
     policy = db.get(SettlementPolicy, policy_id)
     if not policy: raise HTTPException(status_code=404, detail="Settlement policy not found")
     if policy.calculation_method != "contractual_balance" and policy.future_interest_treatment == "not_configured": raise HTTPException(status_code=409, detail="Complete the policy calculation configuration before activation")
@@ -5492,7 +5596,7 @@ def _quotation_payload(db: Session, item: SettlementQuotation) -> dict:
 
 @app.post("/api/v1/admin/settled-loans/requests/{request_id}/quotation", status_code=201)
 def create_settlement_quotation(request_id: int, auth=Depends(require_csrf), db: Session = Depends(get_db)):
-    _, user = auth; ensure_permission(db, user, "settled_loans.requests.review")
+    _, user = auth; ensure_module_enabled(db, user, "settled-loans", "admin"); ensure_permission(db, user, "settled_loans.requests.review")
     request = db.get(SettlementRequest, request_id); loan = db.get(Loan, request.loan_id) if request else None
     if not request or not loan: raise HTTPException(status_code=404, detail="Settlement request not found")
     policy = db.scalar(select(SettlementPolicy).where(SettlementPolicy.product_id == loan.product_id, SettlementPolicy.status == "active").order_by(SettlementPolicy.version.desc()))
@@ -5508,13 +5612,14 @@ def create_settlement_quotation(request_id: int, auth=Depends(require_csrf), db:
 
 @app.get("/api/v1/admin/settled-loans/quotations")
 def list_settlement_quotations(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "settled-loans", "admin")
     ensure_permission(db, user, "settled_loans.view", "settled_loans.requests.review", any_permission=True)
     return [_quotation_payload(db, item) for item in db.scalars(select(SettlementQuotation).order_by(SettlementQuotation.created_at.desc()))]
 
 
 @app.post("/api/v1/admin/settled-loans/quotations/{quotation_id}/approve")
 def approve_settlement_quotation(quotation_id: int, auth=Depends(require_csrf), db: Session = Depends(get_db)):
-    _, user = auth; ensure_permission(db, user, "settled_loans.requests.review")
+    _, user = auth; ensure_module_enabled(db, user, "settled-loans", "admin"); ensure_permission(db, user, "settled_loans.requests.review")
     item = db.get(SettlementQuotation, quotation_id)
     if not item: raise HTTPException(status_code=404, detail="Settlement quotation not found")
     if item.status != "pending_approval": raise HTTPException(status_code=409, detail="Quotation is not awaiting approval")
@@ -5523,6 +5628,7 @@ def approve_settlement_quotation(quotation_id: int, auth=Depends(require_csrf), 
 
 @app.get("/api/v1/admin/settled-loans/quotations/{quotation_id}/pdf")
 def settlement_quotation_pdf(quotation_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "settled-loans", "admin")
     ensure_permission(db, user, "settled_loans.view")
     item = db.get(SettlementQuotation, quotation_id)
     if not item: raise HTTPException(status_code=404, detail="Settlement quotation not found")
@@ -5649,6 +5755,7 @@ def _settlement_summary(db: Session, settlements: list[LoanSettlement]) -> dict:
 
 @app.get("/api/v1/admin/settled-loans/summary", response_model=SettlementSummaryOut)
 def admin_settled_loan_summary(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "settled-loans", "admin")
     ensure_permission(db, user, "settled_loans.view")
     settlements = [item for item in db.scalars(select(LoanSettlement).order_by(LoanSettlement.settlement_date.desc(), LoanSettlement.id.desc())) if _settlement_scope_allowed(db, user, item.customer_id)]
     return _settlement_summary(db, settlements)
@@ -5656,6 +5763,7 @@ def admin_settled_loan_summary(user: User = Depends(current_user), db: Session =
 
 @app.get("/api/v1/admin/settled-loans")
 def admin_settled_loans(q: str = "", settlement_type: str = "", status_filter: str = "", branch: str = "", product_id: int | None = None, date_from: str | None = None, date_to: str | None = None, skip: int = 0, limit: int = 50, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "settled-loans", "admin")
     ensure_permission(db, user, "settled_loans.view")
     settlements = [item for item in db.scalars(select(LoanSettlement).order_by(LoanSettlement.settlement_date.desc(), LoanSettlement.id.desc())) if _settlement_scope_allowed(db, user, item.customer_id)]
     rows = []
@@ -5676,6 +5784,7 @@ def admin_settled_loans(q: str = "", settlement_type: str = "", status_filter: s
 
 @app.get("/api/v1/admin/settled-loans/requests")
 def admin_settlement_requests(status_filter: str = "", user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "settled-loans", "admin")
     ensure_permission(db, user, "settled_loans.view", "settled_loans.requests.review", any_permission=True)
     requests = list(db.scalars(select(SettlementRequest).order_by(SettlementRequest.created_at.desc())))
     output = []
@@ -5689,6 +5798,7 @@ def admin_settlement_requests(status_filter: str = "", user: User = Depends(curr
 @app.post("/api/v1/admin/settled-loans/requests/{request_id}/review", response_model=SettlementRequestOut)
 def review_settlement_request(request_id: int, payload: dict, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "settled-loans", "admin")
     ensure_permission(db, user, "settled_loans.requests.review")
     request = db.get(SettlementRequest, request_id)
     if not request:
@@ -5711,6 +5821,7 @@ def review_settlement_request(request_id: int, payload: dict, auth=Depends(requi
 @app.post("/api/v1/admin/settled-loans/reconcile")
 def reconcile_zero_balance_loans(auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "settled-loans", "admin")
     ensure_permission(db, user, "settled_loans.finalize")
     assessed = 0
     finalized = 0
@@ -5726,6 +5837,7 @@ def reconcile_zero_balance_loans(auth=Depends(require_csrf), db: Session = Depen
 
 
 def _create_settlement_request(db: Session, loan_id: int, requested_by: User, proposed_date: str, reason: str) -> SettlementRequest:
+    ensure_module_enabled(db, requested_by, "settled-loans", "customer" if requested_by.role == "customer" else "admin")
     loan = db.get(Loan, loan_id)
     if not loan or loan.customer_id != requested_by.id and requested_by.role == "customer": raise HTTPException(status_code=404, detail="Loan not found")
     if loan.status not in {"active", "overdue"}: raise HTTPException(status_code=409, detail="Only active or overdue loans can receive a settlement request")
@@ -5741,6 +5853,7 @@ def _create_settlement_request(db: Session, loan_id: int, requested_by: User, pr
 @app.post("/api/v1/admin/settled-loans/requests", response_model=SettlementRequestOut, status_code=201)
 def create_admin_settlement_request(payload: SettlementRequestIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "settled-loans", "admin")
     request = _create_settlement_request(db, payload.loan_id, user, payload.proposed_settlement_date, payload.reason)
     db.commit(); db.refresh(request)
     return request
@@ -5748,6 +5861,7 @@ def create_admin_settlement_request(payload: SettlementRequestIn, auth=Depends(r
 
 @app.get("/api/v1/admin/settled-loans/{settlement_id}")
 def admin_settled_loan_detail(settlement_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "settled-loans", "admin")
     ensure_permission(db, user, "settled_loans.view")
     settlement = db.get(LoanSettlement, settlement_id)
     if not settlement or not _settlement_scope_allowed(db, user, settlement.customer_id): raise HTTPException(status_code=404, detail="Settlement record not found")
@@ -5768,12 +5882,14 @@ def create_customer_settlement_request(payload: SettlementRequestIn, auth=Depend
 @app.get("/api/v1/customer/settled-loans")
 def customer_settled_loans(user: User = Depends(current_user), db: Session = Depends(get_db)):
     if user.role != "customer": raise HTTPException(status_code=403, detail="Customer access required")
+    ensure_module_enabled(db, user, "settled-loans", "customer")
     return [_settlement_payload(db, item) for item in db.scalars(select(LoanSettlement).where(LoanSettlement.customer_id == user.id).order_by(LoanSettlement.settlement_date.desc(), LoanSettlement.id.desc()))]
 
 
 @app.get("/api/v1/customer/settled-loans/{settlement_id}")
 def customer_settled_loan_detail(settlement_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if user.role != "customer": raise HTTPException(status_code=403, detail="Customer access required")
+    ensure_module_enabled(db, user, "settled-loans", "customer")
     settlement = db.get(LoanSettlement, settlement_id)
     if not settlement or settlement.customer_id != user.id: raise HTTPException(status_code=404, detail="Settlement record not found")
     loan = db.get(Loan, settlement.loan_id)
@@ -5783,6 +5899,7 @@ def customer_settled_loan_detail(settlement_id: int, user: User = Depends(curren
 
 @app.get("/api/v1/admin/settled-loans/{settlement_id}/statement")
 def settlement_statement(settlement_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "settled-loans", "customer" if user.role == "customer" else "admin")
     settlement = db.get(LoanSettlement, settlement_id)
     if user.role == "customer":
         if not settlement or settlement.customer_id != user.id: raise HTTPException(status_code=404, detail="Settlement record not found")
@@ -5816,6 +5933,7 @@ def _clearance_file_response(settlement: LoanSettlement) -> FileResponse:
 
 @app.get("/api/v1/admin/settled-loans/{settlement_id}/clearance-letter")
 def admin_settlement_clearance_letter(settlement_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "settled-loans", "admin")
     settlement = db.get(LoanSettlement, settlement_id)
     if not settlement or not _settlement_scope_allowed(db, user, settlement.customer_id):
         raise HTTPException(status_code=404, detail="Settlement record not found")
@@ -5826,6 +5944,7 @@ def admin_settlement_clearance_letter(settlement_id: int, user: User = Depends(c
 @app.get("/api/v1/customer/settled-loans/{settlement_id}/statement")
 def customer_settlement_statement(settlement_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if user.role != "customer": raise HTTPException(status_code=403, detail="Customer access required")
+    ensure_module_enabled(db, user, "settled-loans", "customer")
     settlement = db.get(LoanSettlement, settlement_id)
     if not settlement or settlement.customer_id != user.id: raise HTTPException(status_code=404, detail="Settlement record not found")
     return settlement_statement(settlement_id, user, db)
@@ -5834,6 +5953,7 @@ def customer_settlement_statement(settlement_id: int, user: User = Depends(curre
 @app.get("/api/v1/customer/settled-loans/{settlement_id}/clearance-letter")
 def customer_settlement_clearance_letter(settlement_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if user.role != "customer": raise HTTPException(status_code=403, detail="Customer access required")
+    ensure_module_enabled(db, user, "settled-loans", "customer")
     settlement = db.get(LoanSettlement, settlement_id)
     if not settlement or settlement.customer_id != user.id: raise HTTPException(status_code=404, detail="Settlement record not found")
     return _clearance_file_response(settlement)
@@ -5842,6 +5962,7 @@ def customer_settlement_clearance_letter(settlement_id: int, user: User = Depend
 @app.post("/api/v1/admin/loans/{loan_id}/settle", response_model=LoanOut)
 def settle_loan(loan_id: int, payload: ApplicationActionIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "settled-loans", "admin")
     ensure_permission(db, user, "settled_loans.finalize")
     loan = db.get(Loan, loan_id)
     if not loan:
@@ -5859,6 +5980,7 @@ def settle_loan(loan_id: int, payload: ApplicationActionIn, auth=Depends(require
 @app.post("/api/v1/loans/{loan_id}/interest-adjustments", response_model=InterestAdjustmentOut, status_code=201)
 def propose_interest_adjustment(loan_id: int, payload: InterestAdjustmentIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "interest-adjustments", "admin")
     require_roles("super_admin", "administrator", "loan_officer", "credit_officer", "compliance_officer", "approving_officer")(user)
     loan = db.get(Loan, loan_id)
     if not loan or loan.status not in {"active", "overdue"}:
@@ -5883,6 +6005,7 @@ def propose_interest_adjustment(loan_id: int, payload: InterestAdjustmentIn, aut
 @app.post("/api/v1/admin/interest-adjustments/{adjustment_id}/approve", response_model=InterestAdjustmentOut)
 def approve_interest_adjustment(adjustment_id: int, payload: ApplicationActionIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "interest-adjustments", "admin")
     require_roles("super_admin", "administrator", "approving_officer")(user)
     adjustment = db.get(InterestAdjustment, adjustment_id)
     if not adjustment or adjustment.status != "submitted":
@@ -5901,6 +6024,7 @@ def approve_interest_adjustment(adjustment_id: int, payload: ApplicationActionIn
 @app.post("/api/v1/admin/interest-adjustments/{adjustment_id}/apply", response_model=InterestAdjustmentOut)
 def apply_interest_adjustment(adjustment_id: int, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "interest-adjustments", "admin")
     require_roles("super_admin", "administrator", "accountant")(user)
     adjustment = db.get(InterestAdjustment, adjustment_id)
     if not adjustment or adjustment.status != "approved":
@@ -6188,6 +6312,7 @@ def _credit_assessment_stats(db: Session) -> dict[str, int]:
 
 @app.get("/api/v1/admin/credit-assessments")
 def admin_credit_assessments(search: str = "", status_filter: str = "", risk_level: str = "", skip: int = 0, limit: int = 25, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "credit-assessment", "admin")
     ensure_permission(db, user, "credit_assessment.view")
     limit = max(1, min(limit, 100))
     query = select(CreditAssessment).order_by(CreditAssessment.created_at.desc())
@@ -6211,6 +6336,7 @@ def admin_credit_assessments(search: str = "", status_filter: str = "", risk_lev
 
 @app.get("/api/v1/admin/credit-assessments/customers")
 def admin_credit_assessment_customers(search: str = "", limit: int = 25, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "credit-assessment", "admin")
     ensure_permission(db, user, "credit_assessment.assess")
     limit = max(1, min(limit, 100))
     query = select(User).where(User.role == "customer", User.is_active.is_(True)).order_by(User.created_at.desc())
@@ -6237,6 +6363,7 @@ def admin_credit_assessment_customers(search: str = "", limit: int = 25, user: U
 
 @app.get("/api/v1/admin/credit-assessments/customers/{customer_id}/profile")
 def admin_credit_assessment_customer_profile(customer_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "credit-assessment", "admin")
     ensure_permission(db, user, "credit_assessment.view_financial")
     customer = db.get(User, customer_id)
     if not customer or customer.role != "customer":
@@ -6256,6 +6383,7 @@ def admin_credit_assessment_customer_profile(customer_id: int, user: User = Depe
 
 @app.get("/api/v1/admin/credit-assessments/{assessment_id}")
 def admin_credit_assessment_detail(assessment_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "credit-assessment", "admin")
     ensure_permission(db, user, "credit_assessment.view")
     assessment = db.get(CreditAssessment, assessment_id)
     if not assessment:
@@ -6265,6 +6393,7 @@ def admin_credit_assessment_detail(assessment_id: int, user: User = Depends(curr
 
 @app.get("/api/v1/admin/credit-assessments/{assessment_id}/report")
 def admin_credit_assessment_report(assessment_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "credit-assessment", "admin")
     ensure_permission(db, user, "credit_assessment.report", "credit_assessment.view", any_permission=True)
     assessment = db.get(CreditAssessment, assessment_id)
     if not assessment:
@@ -6274,6 +6403,7 @@ def admin_credit_assessment_report(assessment_id: int, user: User = Depends(curr
 
 @app.get("/api/v1/admin/loan-applications/{application_id}/credit-assessment")
 def admin_application_credit_assessment(application_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "credit-assessment", "admin")
     ensure_permission(db, user, "credit_assessment.view", "applications.view", "loan_approvals.view", any_permission=True)
     if not db.get(LoanApplication, application_id):
         raise HTTPException(status_code=404, detail="Application not found")
@@ -6286,6 +6416,7 @@ def admin_application_credit_assessment(application_id: int, user: User = Depend
 @app.post("/api/v1/admin/credit-assessments/run")
 def admin_run_credit_assessment(payload: CreditAssessmentRunIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "credit-assessment", "admin")
     ensure_permission(db, user, "credit_assessment.assess")
     customer = db.get(User, payload.customer_id)
     if not customer or customer.role != "customer":
@@ -6306,6 +6437,7 @@ def admin_run_credit_assessment(payload: CreditAssessmentRunIn, auth=Depends(req
 @app.post("/api/v1/admin/credit-assessments/{assessment_id}/recalculate")
 def admin_recalculate_credit_assessment(assessment_id: int, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, user = auth
+    ensure_module_enabled(db, user, "credit-assessment", "admin")
     ensure_permission(db, user, "credit_assessment.recalculate")
     previous = db.get(CreditAssessment, assessment_id)
     if not previous:
@@ -6335,6 +6467,7 @@ def review_credit_assessment(assessment_id: int, payload: CreditAssessmentReview
 
 @app.get("/api/v1/admin/credit-assessment/categories")
 def admin_credit_assessment_categories(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "credit-assessment", "admin")
     ensure_permission(db, user, "credit_assessment.view")
     return [{"id": item.id, "code": item.code, "name": item.name, "description": item.description, "is_active": item.is_active, "requirements": json.loads(item.requirements_json or "{}") } for item in db.scalars(select(CreditAssessmentCategory).order_by(CreditAssessmentCategory.name))]
 

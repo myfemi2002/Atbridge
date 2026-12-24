@@ -76,6 +76,7 @@ export const AdminDashboardPage: React.FC = () => {
     pushToast,
     resetDemoData,
     moduleAvailable,
+    refreshModuleAvailability,
   } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -344,6 +345,7 @@ export const AdminDashboardPage: React.FC = () => {
   // Loan Management section depend on a hydrated permission-row response;
   // backend endpoints still enforce the same role/permission rules.
   const hasFullAdminAccess = Boolean(staffUser && (isSuperAdmin(staffUser) || staffUser.permissions?.includes('*')));
+  const moduleVisible = (moduleKey: string) => hasFullAdminAccess || moduleAvailable(moduleKey);
   const can = (permission: string) => Boolean(
     staffUser && (hasFullAdminAccess || (permissionsReady && canAccess(staffUser, permission)))
   );
@@ -440,11 +442,11 @@ export const AdminDashboardPage: React.FC = () => {
       'module-management': 'module-management',
     };
     const moduleKey = moduleBySection[adminSection];
-    if (moduleKey && !moduleAvailable(moduleKey)) {
+    if (moduleKey && !moduleVisible(moduleKey)) {
       pushToast('This admin module is currently unavailable.', 'warning');
       setAdminSection('dashboard');
     }
-  }, [adminSection, moduleAvailable, pushToast, setAdminSection]);
+  }, [adminSection, moduleVisible, pushToast, setAdminSection]);
   useEffect(() => {
     if (!permissionsReady || !staffUser || adminSection !== 'dashboard') return;
     const collectionOnly = staffUser.role === 'collection_agent' && Boolean(staffUser.permissions?.includes('collections.dashboard.view'));
@@ -624,7 +626,7 @@ export const AdminDashboardPage: React.FC = () => {
     adminSection === section
       ? 'w-full flex items-center justify-between px-2.5 py-2 rounded bg-[var(--color-admin-sidebar-active-bg)] text-[var(--color-admin-sidebar-active-text)] font-label text-label-sm text-left transition-colors'
       : 'w-full flex items-center justify-between px-2.5 py-1.5 rounded text-[var(--color-admin-sidebar-muted)] hover:bg-[var(--color-admin-sidebar-hover)] hover:text-[var(--color-admin-sidebar-text)] font-body text-label-sm text-left transition-colors'
-  }${navModuleKeys[section] && !moduleAvailable(navModuleKeys[section]!) ? ' hidden' : ''}`;
+  }${navModuleKeys[section] && !moduleVisible(navModuleKeys[section]!) ? ' hidden' : ''}`;
 
   const sectionLabelMap: Record<AdminSection, string> = {
     dashboard: 'Institutional Dashboard',
@@ -924,7 +926,7 @@ export const AdminDashboardPage: React.FC = () => {
         {can('staff.view') && <button type="button" onClick={() => { setAdminSection('administrators'); setMobileMenuOpen(false); }} className={navClass('administrators')}><span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">group</span><span>List of Admins</span></span></button>}
         {can('staff.create') && <button type="button" onClick={() => { setAdminSection('administrator-create'); setMobileMenuOpen(false); }} className={navClass('administrator-create')}><span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">person_add</span><span>Create Admin</span></span></button>}
         {can('roles.manage') && <button type="button" onClick={() => { setAdminSection('roles-permissions'); setMobileMenuOpen(false); }} className={navClass('roles-permissions')}><span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">admin_panel_settings</span><span>Roles &amp; Permissions</span></span></button>}
-        {isSuperAdmin(staffUser) && moduleAvailable('module-management') && <button type="button" onClick={() => { setAdminSection('module-management'); setMobileMenuOpen(false); }} className={navClass('module-management')}><span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">toggle_on</span><span>Module Management</span></span></button>}
+        {isSuperAdmin(staffUser) && <button type="button" onClick={() => { setAdminSection('module-management'); setMobileMenuOpen(false); }} className={navClass('module-management')}><span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">toggle_on</span><span>Module Management</span></span></button>}
         <button
           type="button"
           onClick={() => {
@@ -1923,7 +1925,7 @@ export const AdminDashboardPage: React.FC = () => {
           {adminSection === 'gl' && <AdminAccountingPage />}
           {adminSection === 'reports' && <AdminAccountingPage reportsOnly />}
           {adminSection === 'accounting-settings' && <AdminAccountingPage settingsOnly />}
-          {adminSection === 'module-management' && <AdminModuleManagementPage pushToast={pushToast} />}
+          {adminSection === 'module-management' && <AdminModuleManagementPage pushToast={pushToast} refreshModuleAvailability={refreshModuleAvailability} />}
 
           {(adminSection === 'savings-thrift' ||
             adminSection === 'property' ||

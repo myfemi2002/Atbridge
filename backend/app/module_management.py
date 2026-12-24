@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from copy import deepcopy
 from datetime import datetime, timezone
 from typing import Any
 
@@ -22,13 +21,13 @@ MODULE_DEFINITIONS: tuple[dict[str, Any], ...] = (
     {"key": "transactions", "name": "Transactions", "description": "Financial transaction operations.", "parent": "financial-operations", "category": "finance", "icon": "arrow-left-right", "admin_route": "/admin/transactions", "admin": True, "order": 21, "permission": "accounting.dashboard.view", "protected": True},
     {"key": "teller-operations", "name": "Teller Operations", "description": "Teller and branch cash operations.", "parent": "financial-operations", "category": "finance", "icon": "landmark", "admin_route": "/admin/teller", "admin": True, "order": 22, "permission": "repayments.view"},
     {"key": "savings-thrift", "name": "Savings & Thrift", "description": "Savings and thrift products and servicing.", "parent": "financial-operations", "category": "finance", "icon": "piggy-bank", "admin_route": "/admin/savings-thrift", "customer_route": "/dashboard/savings", "admin": True, "customer": True, "order": 23, "permission": "customers.view"},
-    {"key": "loan-management", "name": "Loan Management", "description": "Loan products, applications, approvals and servicing.", "category": "lending", "icon": "layers", "admin_route": "/admin/loans", "customer_route": "/customer/loans", "admin": True, "customer": True, "order": 30, "protected": True},
-    {"key": "loan-products", "name": "Loan Products", "description": "Versioned lending products and terms.", "parent": "loan-management", "category": "lending", "icon": "package", "admin_route": "/admin/loan-products", "customer_route": "/customer/loan-products", "admin": True, "customer": True, "order": 31, "permission": "loan_products.view", "protected": True},
-    {"key": "loan-applications", "name": "Loan Applications", "description": "Customer and staff-assisted loan applications.", "parent": "loan-management", "category": "lending", "icon": "file-text", "admin_route": "/admin/loan-applications", "customer_route": "/customer/loan-applications", "admin": True, "customer": True, "order": 32, "permission": "applications.view", "protected": True},
-    {"key": "credit-assessment", "name": "Credit Assessment", "description": "Assessment rules, review and advisory outputs.", "parent": "loan-management", "category": "lending", "icon": "clipboard-check", "admin_route": "/admin/credit-assessment", "admin": True, "order": 33, "permission": "credit_assessment.view", "protected": True},
-    {"key": "loan-approvals", "name": "Loan Approvals", "description": "Shared approval queue and decisions.", "parent": "loan-management", "category": "lending", "icon": "check-circle", "admin_route": "/admin/loan-approvals", "admin": True, "order": 34, "permission": "loan_approvals.view", "protected": True},
+    {"key": "loan-management", "name": "Loan Management", "description": "Loan products, applications, approvals and servicing.", "category": "lending", "icon": "layers", "admin_route": "/admin/loans", "customer_route": "/customer/loans", "admin": True, "customer": True, "order": 30},
+    {"key": "loan-products", "name": "Loan Products", "description": "Versioned lending products and terms.", "parent": "loan-management", "category": "lending", "icon": "package", "admin_route": "/admin/loan-products", "customer_route": "/customer/loan-products", "admin": True, "customer": True, "order": 31, "permission": "loan_products.view"},
+    {"key": "loan-applications", "name": "Loan Applications", "description": "Customer and staff-assisted loan applications.", "parent": "loan-management", "category": "lending", "icon": "file-text", "admin_route": "/admin/loan-applications", "customer_route": "/customer/loan-applications", "admin": True, "customer": True, "order": 32, "permission": "applications.view"},
+    {"key": "credit-assessment", "name": "Credit Assessment", "description": "Assessment rules, review and advisory outputs.", "parent": "loan-management", "category": "lending", "icon": "clipboard-check", "admin_route": "/admin/credit-assessment", "admin": True, "order": 33, "permission": "credit_assessment.view"},
+    {"key": "loan-approvals", "name": "Loan Approvals", "description": "Shared approval queue and decisions.", "parent": "loan-management", "category": "lending", "icon": "check-circle", "admin_route": "/admin/loan-approvals", "admin": True, "order": 34, "permission": "loan_approvals.view"},
     {"key": "offer-letters", "name": "Offer Letters", "description": "Offer templates, versions and customer offers.", "parent": "loan-management", "category": "lending", "icon": "mail", "admin_route": "/admin/offer-letters", "customer_route": "/customer/offer-letters", "admin": True, "customer": True, "order": 35, "permission": "loan_offers.view"},
-    {"key": "loan-disbursements", "name": "Loan Disbursements", "description": "Authorized loan disbursement operations.", "parent": "loan-management", "category": "lending", "icon": "send", "admin_route": "/admin/loan-disbursements", "admin": True, "order": 36, "permission": "loan_disbursements.view", "protected": True},
+    {"key": "loan-disbursements", "name": "Loan Disbursements", "description": "Authorized loan disbursement operations.", "parent": "loan-management", "category": "lending", "icon": "send", "admin_route": "/admin/loan-disbursements", "admin": True, "order": 36, "permission": "loan_disbursements.view"},
     {"key": "active-loans", "name": "Active Loans", "description": "Active loan servicing and balances.", "parent": "loan-management", "category": "lending", "icon": "activity", "admin_route": "/admin/active-loans", "customer_route": "/customer/active-loans", "admin": True, "customer": True, "order": 37, "permission": "active_loans.view", "protected": True},
     {"key": "repayments", "name": "Repayments", "description": "Repayment recording, verification and reconciliation.", "parent": "loan-management", "category": "lending", "icon": "receipt", "admin_route": "/admin/repayments", "customer_route": "/customer/repayment-history", "admin": True, "customer": True, "order": 38, "permission": "repayments.view", "protected": True},
     {"key": "loan-recovery", "name": "Loan Recovery", "description": "Recovery cases and follow-up activity.", "parent": "loan-management", "category": "collections", "icon": "phone-call", "admin_route": "/admin/loan-recovery", "admin": True, "order": 39, "permission": "loan_recovery.view"},
@@ -42,7 +41,7 @@ MODULE_DEFINITIONS: tuple[dict[str, Any], ...] = (
     {"key": "roles-permissions", "name": "Roles & Permissions", "description": "Role and permission assignments.", "parent": "administration", "category": "system", "icon": "shield", "admin_route": "/admin/roles", "admin": True, "order": 92, "permission": "roles.manage", "protected": True},
     {"key": "module-management", "name": "Module Management", "description": "Control module visibility and operational availability.", "parent": "administration", "category": "system", "icon": "toggle-right", "admin_route": "/admin/settings/modules", "admin": True, "order": 93, "permission": "modules.manage", "protected": True},
     {"key": "security", "name": "Security & Audit", "description": "Authentication, access controls and audit history.", "parent": "administration", "category": "system", "icon": "lock", "admin_route": "/admin/settings/security", "admin": True, "order": 94, "permission": "audit.view", "protected": True},
-    {"key": "interest-adjustments", "name": "Interest Adjustment", "description": "Interest adjustment workflow retained for controlled historical records.", "parent": "loan-management", "category": "lending", "icon": "sliders", "admin_route": "/admin/interest-adjustments", "admin": True, "order": 41, "permission": "interest_adjustments.view", "operational": "partial", "enabled": False},
+    {"key": "interest-adjustments", "name": "Interest Adjustment", "description": "Controlled individual-loan interest adjustment workflow.", "parent": "loan-management", "category": "lending", "icon": "sliders", "admin_route": "/admin/interest-adjustments", "admin": True, "order": 41, "permission": "interest_adjustments.view", "operational": "enabled", "enabled": False},
     {"key": "customer-accounts", "name": "Accounts", "description": "Customer account overview and balances.", "category": "customer", "icon": "wallet", "customer_route": "/dashboard/accounts", "customer": True, "order": 101, "protected": True},
     {"key": "customer-transactions", "name": "Transactions", "description": "Customer transaction history.", "category": "customer", "icon": "list", "customer_route": "/dashboard/transactions", "customer": True, "order": 102},
     {"key": "customer-funding", "name": "Fund Account", "description": "Customer account funding.", "category": "customer", "icon": "plus-circle", "customer_route": "/dashboard/fund", "customer": True, "order": 103},
@@ -54,6 +53,12 @@ MODULE_DEFINITIONS: tuple[dict[str, Any], ...] = (
     {"key": "customer-security", "name": "Security", "description": "Customer security settings.", "category": "customer", "icon": "shield-check", "customer_route": "/dashboard/security", "customer": True, "order": 109, "protected": True},
     {"key": "customer-support", "name": "Support", "description": "Customer help and support.", "category": "customer", "icon": "help-circle", "customer_route": "/dashboard/support", "customer": True, "order": 110},
 )
+
+
+# These modules describe existing obligations, not new lending. Their own
+# controls remain authoritative, but they may continue to operate while the
+# loan-management parent is paused for new applications/disbursements.
+SERVICING_MODULES = {"active-loans", "repayments", "settled-loans"}
 
 
 def utcnow() -> datetime:
@@ -90,7 +95,10 @@ def seed_modules(db: Session) -> None:
             existing[module.module_key] = module
         else:
             # Definitions own descriptive metadata; portal flags and status values
-            # remain operator-controlled once a row already exists.
+            # remain operator-controlled once a row already exists. The legacy
+            # Interest Adjustment row was seeded as partial before its existing
+            # workflow was integrated with this registry, so upgrade that one
+            # readiness marker without changing its disabled operator flag.
             module.module_name = definition["name"]
             module.description = definition.get("description", "")
             module.category = definition.get("category", "operations")
@@ -101,6 +109,10 @@ def seed_modules(db: Session) -> None:
             module.supports_customer_portal = bool(definition.get("customer"))
             module.is_protected = bool(definition.get("protected"))
             module.display_order = definition.get("order", 0)
+            if module.module_key == "interest-adjustments" and module.implementation_status == "partial":
+                module.implementation_status = "operational"
+                if module.operational_status == "partial":
+                    module.operational_status = "enabled"
     for definition in MODULE_DEFINITIONS:
         module = existing[definition["key"]]
         parent = existing.get(definition.get("parent"))
@@ -116,10 +128,13 @@ def seed_modules(db: Session) -> None:
         "loan-applications": ("loan-products",),
         "loan-approvals": ("loan-applications",),
         "loan-disbursements": ("loan-approvals",),
-        "active-loans": ("loan-disbursements",),
-        "repayments": ("active-loans",),
     }
-    existing_dependencies = {(item.module_id, item.dependency_module_id) for item in db.scalars(select(ModuleDependency)).all()}
+    dependency_rows = db.scalars(select(ModuleDependency)).all()
+    desired_dependencies = {(existing[module_key].id, existing[dependency_key].id) for module_key, dependency_keys in dependency_map.items() for dependency_key in dependency_keys}
+    for dependency in dependency_rows:
+        if (dependency.module_id, dependency.dependency_module_id) not in desired_dependencies:
+            db.delete(dependency)
+    existing_dependencies = {(item.module_id, item.dependency_module_id) for item in dependency_rows if (item.module_id, item.dependency_module_id) in desired_dependencies}
     for module_key, dependency_keys in dependency_map.items():
         for dependency_key in dependency_keys:
             pair = (existing[module_key].id, existing[dependency_key].id)
@@ -161,9 +176,14 @@ def availability(db: Session, module: Module, user: User, portal: str, trail: se
     if module.parent_module_id:
         parent = db.get(Module, module.parent_module_id)
         if parent:
-            parent_available, reason = availability(db, parent, user, portal, trail.copy(), check_permission=check_permission)
-            if not parent_available:
-                return False, f"Parent module unavailable: {reason}"
+            # Existing loans and repayment/settlement records remain serviceable
+            # when the parent is paused for new lending. A disabled child or an
+            # unavailable portal still fails above, so this is not a bypass for
+            # the servicing module itself.
+            if not (module.module_key in SERVICING_MODULES and parent.module_key == "loan-management"):
+                parent_available, reason = availability(db, parent, user, portal, trail.copy(), check_permission=check_permission)
+                if not parent_available:
+                    return False, f"Parent module unavailable: {reason}"
     for key in _dependency_keys(db, module):
         dependency = _module_map(db).get(key)
         if dependency:
@@ -174,6 +194,23 @@ def availability(db: Session, module: Module, user: User, portal: str, trail: se
             if not dependency_available:
                 return False, f"Dependency unavailable: {reason}"
     return True, "Available"
+
+
+def operational_for_portal(db: Session, module: Module, portal: str, trail: set[int] | None = None) -> bool:
+    """Check public operational state without requiring an authenticated user."""
+    trail = set(trail or ())
+    if module.id in trail:
+        return False
+    trail.add(module.id)
+    supports = module.supports_admin_portal if portal == "admin" else module.supports_customer_portal
+    enabled = module.admin_enabled if portal == "admin" else module.customer_enabled
+    if not supports or not enabled or module.operational_status != "enabled" or module.implementation_status != "operational":
+        return False
+    if module.parent_module_id:
+        parent = db.get(Module, module.parent_module_id)
+        if parent and not (module.module_key in SERVICING_MODULES and parent.module_key == "loan-management"):
+            return operational_for_portal(db, parent, portal, trail)
+    return True
 
 
 def module_snapshot(module: Module) -> dict[str, Any]:
@@ -241,6 +278,9 @@ def ensure_module_enabled(db: Session, user: User, module_key: str, portal: str 
     module = db.scalar(select(Module).where(Module.module_key == module_key))
     if not module:
         raise HTTPException(status_code=503, detail="Module configuration is unavailable")
-    available, reason = availability(db, module, user, portal)
+    # Endpoint authorization remains the route's responsibility. This central
+    # check blocks disabled/restricted/unready modules without converting a
+    # missing role permission into a misleading module-unavailable response.
+    available, reason = availability(db, module, user, portal, check_permission=False)
     if not available:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=reason)

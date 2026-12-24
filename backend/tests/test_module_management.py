@@ -33,7 +33,21 @@ def test_module_registry_is_seeded_idempotently_and_super_admin_can_update_with_
         assert len({item["module_key"] for item in records}) == len(records)
         interest = next(item for item in records if item["module_key"] == "interest-adjustments")
         assert interest["admin_enabled"] is False
-        assert interest["implementation_status"] == "partial"
+        assert interest["implementation_status"] == "operational"
+
+        enabled_interest = client.patch(
+            f"/api/v1/admin/modules/{interest['id']}",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"admin_enabled": True, "reason": "Enable the existing controlled adjustment workflow", "expected_version": interest["version"]},
+        )
+        assert enabled_interest.status_code == 200
+        assert enabled_interest.json()["admin_enabled"] is True
+        disabled_interest = client.patch(
+            f"/api/v1/admin/modules/{interest['id']}",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"admin_enabled": False, "reason": "Keep the workflow disabled until institution approval", "expected_version": enabled_interest.json()["version"]},
+        )
+        assert disabled_interest.status_code == 200
 
         target = next(item for item in records if item["module_key"] == "customer-bills")
         token = csrf(client)
@@ -85,3 +99,50 @@ def test_customer_availability_exposes_portal_state():
         availability = client.get("/api/v1/modules/availability?portal=customer")
         assert availability.status_code == 200
         assert any(item["module_key"] == "customer-accounts" and item["available"] for item in availability.json())
+
+
+def test_pausing_new_lending_preserves_servicing_and_child_configuration():
+    email, password = create_staff("super_admin")
+    with TestClient(app) as client:
+        assert client.post("/api/v1/auth/staff/login", json={"email": email, "password": password}).status_code == 200
+        modules = client.get("/api/v1/admin/modules").json()
+        parent = next(item for item in modules if item["module_key"] == "loan-management")
+        applications = next(item for item in modules if item["module_key"] == "loan-applications")
+
+        disabled_child = client.patch(
+            f"/api/v1/admin/modules/{applications['id']}",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"customer_enabled": False, "reason": "Pause new lending applications", "expected_version": applications["version"]},
+        )
+        assert disabled_child.status_code == 200
+        parent_disabled = client.patch(
+            f"/api/v1/admin/modules/{parent['id']}",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"operational_status": "disabled", "reason": "Pause new lending while preserving existing obligations", "expected_version": parent["version"]},
+        )
+        assert parent_disabled.status_code == 200
+
+        availability = {item["module_key"]: item for item in client.get("/api/v1/modules/availability?portal=admin").json()}
+        assert availability["loan-applications"]["available"] is False
+        assert availability["loan-products"]["available"] is False
+        assert availability["active-loans"]["available"] is True
+        assert availability["repayments"]["available"] is True
+
+        blocked_direct_api = client.get("/api/v1/admin/loan-applications")
+        assert blocked_direct_api.status_code == 409
+
+        parent_enabled = client.patch(
+            f"/api/v1/admin/modules/{parent['id']}",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"operational_status": "enabled", "reason": "Resume the lending parent", "expected_version": parent_disabled.json()["version"]},
+        )
+        assert parent_enabled.status_code == 200
+        refreshed = {item["module_key"]: item for item in client.get("/api/v1/admin/modules").json()}
+        assert refreshed["loan-applications"]["customer_enabled"] is False
+
+        restored = client.patch(
+            f"/api/v1/admin/modules/{applications['id']}",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"customer_enabled": True, "reason": "Restore new lending configuration after audit", "expected_version": refreshed["loan-applications"]["version"]},
+        )
+        assert restored.status_code == 200

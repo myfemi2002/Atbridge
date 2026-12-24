@@ -11,7 +11,7 @@ const statusLabel: Record<string, string> = {
 
 const implementationLabel = (value: string) => value.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 
-export const AdminModuleManagementPage: React.FC<{ pushToast: (text: string, tone?: 'success' | 'info' | 'warning') => void }> = ({ pushToast }) => {
+export const AdminModuleManagementPage: React.FC<{ pushToast: (text: string, tone?: 'success' | 'info' | 'warning') => void; refreshModuleAvailability?: () => Promise<void> }> = ({ pushToast, refreshModuleAvailability }) => {
   const [modules, setModules] = useState<ModuleRecord[]>([]);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
@@ -71,6 +71,7 @@ export const AdminModuleManagementPage: React.FC<{ pushToast: (text: string, ton
       });
       setModules((current) => current.map((module) => module.id === updated.id ? updated : module));
       setPending(null);
+      await refreshModuleAvailability?.();
       pushToast(`${updated.module_name} was updated.`, 'success');
     } catch (err) {
       pushToast(err instanceof ApiError ? err.message : 'The module could not be updated.', 'warning');

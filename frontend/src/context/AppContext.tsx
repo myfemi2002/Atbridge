@@ -1,4 +1,5 @@
 ﻿import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback } from 'react';
 import {
   AdminSection,
   AppRoute,
@@ -741,7 +742,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
   }, [state.route]);
 
-  const refreshModuleAvailability = async () => {
+  const refreshModuleAvailability = useCallback(async () => {
     if (state.route !== 'dashboard' && state.route !== 'admin') return;
     try {
       const portal = state.route === 'admin' ? 'admin' : 'customer';
@@ -749,11 +750,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {
       // A stale or unauthenticated shell keeps its existing navigation until the session is known.
     }
-  };
+  }, [state.route]);
 
   useEffect(() => {
     void refreshModuleAvailability();
-  }, [state.route]);
+    if (state.route !== 'dashboard' && state.route !== 'admin') return undefined;
+
+    // Module changes are committed centrally, so an already-authenticated shell
+    // should converge without a logout or a full page reload. Eight seconds is
+    // below the ten-second synchronization target while remaining lightweight.
+    const refreshOnFocus = () => { void refreshModuleAvailability(); };
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') refreshOnFocus();
+    };
+    const interval = window.setInterval(refreshOnFocus, 8000);
+    window.addEventListener('focus', refreshOnFocus);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refreshOnFocus);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [refreshModuleAvailability, state.route]);
 
   const moduleAvailable = (moduleKey: string) => {
     const configured = moduleAvailability.find((item) => item.module_key === moduleKey);

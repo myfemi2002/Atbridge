@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from app.db import SessionLocal
 from app.main import app
-from app.models import JournalEntry, JournalLine, Loan, User
+from app.models import JournalEntry, JournalLine, Loan, Module, User
 from app.security import hash_password
 
 
@@ -34,6 +34,10 @@ def test_lending_lifecycle_is_scoped_idempotent_and_balanced():
             User(email=accountant_email, password_hash=hash_password(password), first_name="Finance", last_name="Accountant", role="accountant"),
             User(email=administrator_email, password_hash=hash_password(password), first_name="System", last_name="Administrator", role="administrator"),
         ])
+        db.commit()
+        interest_module = db.scalar(select(Module).where(Module.module_key == "interest-adjustments"))
+        interest_module.admin_enabled = True
+        interest_module.customer_enabled = True
         db.commit()
 
     with TestClient(app) as client:
@@ -186,3 +190,7 @@ def test_lending_lifecycle_is_scoped_idempotent_and_balanced():
             assert adjusted_loan is not None
             assert adjusted_loan.schedule_version == 2
             assert adjusted_loan.interest_amount == Decimal("25000.00")
+            interest_module = db.scalar(select(Module).where(Module.module_key == "interest-adjustments"))
+            interest_module.admin_enabled = False
+            interest_module.customer_enabled = False
+            db.commit()

@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-24 - Module management completion and regression audit
+
+### Fixed
+- Fixed SQLite migration compatibility at `c4e8b0a1d6f2` with named foreign keys and dialect-specific Alembic batch operations.
+- Removed stale lending dependency rows during idempotent registry seeding.
+- Extended module-state enforcement to relevant KYC, lending, offer, credit, recovery, repayment, settlement and interest-adjustment API surfaces.
+
+### Financial protection and synchronization
+- Pausing Loan Management blocks new products, applications, approvals and disbursements while preserving enabled active-loan, repayment and settled-loan servicing.
+- Interest Adjustment remains disabled by default but can be activated by Super Admin; its existing workflow remains separate from product default rates.
+- Existing sessions refresh availability on focus/visibility changes and every eight seconds, without full-page reloads or filter resets.
+
+### Verification
+- Backend: 25 passed, 1 PostgreSQL-only test skipped.
+- Frontend lint and production build passed. PostgreSQL migration execution and browser UAT remain pending.
+
 ## 2026-12-22 - Settlement completion and accounting foundation
 
 ### Added
