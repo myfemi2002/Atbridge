@@ -62,6 +62,30 @@ const ACTIVITY_SERIES: Record<
   },
 };
 
+const CUSTOMER_LOAN_NAV_ITEMS: Array<{
+  section: CustomerSection;
+  label: string;
+  icon: string;
+  moduleKey: string;
+}> = [
+  { section: 'loan-overview', label: 'Loan Centre', icon: 'space_dashboard', moduleKey: 'loan-management' },
+  { section: 'loan-products', label: 'Available Products', icon: 'inventory_2', moduleKey: 'loan-products' },
+  { section: 'loan-applications', label: 'My Applications', icon: 'description', moduleKey: 'loan-applications' },
+  { section: 'offer-letters', label: 'Offer Letters', icon: 'mark_email_read', moduleKey: 'offer-letters' },
+  { section: 'active-loans', label: 'Active Loans', icon: 'account_balance_wallet', moduleKey: 'active-loans' },
+  { section: 'repayment-schedule', label: 'Repayment Schedule', icon: 'calendar_month', moduleKey: 'repayments' },
+  { section: 'repayment-history', label: 'Repayment History', icon: 'history', moduleKey: 'repayments' },
+  { section: 'loan-history', label: 'Loan History', icon: 'manage_search', moduleKey: 'repayments' },
+  { section: 'settled-loans', label: 'Settled Loans', icon: 'task_alt', moduleKey: 'settled-loans' },
+];
+
+const CUSTOMER_NAV_ACTIVE_SECTIONS: Partial<Record<CustomerSection, CustomerSection[]>> = {
+  'loan-products': ['loan-products', 'loan-product-detail'],
+  'loan-applications': ['loan-applications', 'loan-application-detail'],
+  'offer-letters': ['offer-letters', 'offer-detail'],
+  'active-loans': ['active-loans', 'active-loan-detail'],
+};
+
 export const CustomerDashboardPage: React.FC = () => {
   const {
     navigate,
@@ -114,7 +138,6 @@ export const CustomerDashboardPage: React.FC = () => {
     'settled-loans',
   ];
   const isLoanSection = customerSection === 'loans' || loanSections.includes(customerSection);
-  const [loansExpanded, setLoansExpanded] = useState(isLoanSection);
 
   // Quick modal states
   const [modalType, setModalType] = useState<
@@ -271,7 +294,6 @@ export const CustomerDashboardPage: React.FC = () => {
   };
 
   const openLoanSection = (section: CustomerSection, ids: { product?: number | null; application?: number | null; loan?: number | null } = {}) => {
-    setLoansExpanded(true);
     navigate('dashboard', {
       customerSection: section,
       customerProductId: ids.product ?? null,
@@ -333,8 +355,13 @@ export const CustomerDashboardPage: React.FC = () => {
     security: 'customer-security',
     support: 'customer-support',
   };
+  const visibleLoanNavItems = CUSTOMER_LOAN_NAV_ITEMS.filter((item) => moduleAvailable(item.moduleKey));
+  const showLoanManagement = visibleLoanNavItems.length > 0;
+  const isNavItemActive = (section: CustomerSection) => (
+    (CUSTOMER_NAV_ACTIVE_SECTIONS[section] ?? [section]).includes(customerSection)
+  );
   const navItemClass = (section: CustomerSection) => `${
-    customerSection === section
+    isNavItemActive(section)
       ? 'flex items-center gap-gutter-sm px-2.5 py-2 rounded bg-[var(--color-active-nav-bg)] text-[var(--color-active-nav-text)] font-label text-label-lg w-full text-left transition-colors'
       : 'flex items-center gap-gutter-sm px-2.5 py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-[var(--color-menu-hover)] font-body text-body-md w-full text-left transition-colors'
   }${customerNavModules[section] && !moduleAvailable(customerNavModules[section]!) ? ' hidden' : ''}`;
@@ -342,16 +369,8 @@ export const CustomerDashboardPage: React.FC = () => {
   const hasVisibleModule = (...moduleKeys: string[]) => moduleKeys.some(moduleAvailable);
   const showFinancialServices = hasVisibleModule(
     'savings-thrift',
-    'loan-management',
     'property-financing',
-  ) || (loansExpanded && hasVisibleModule(
-    'loan-products',
-    'loan-applications',
-    'offer-letters',
-    'active-loans',
-    'repayments',
-    'settled-loans',
-  ));
+  );
   const showPayments = hasVisibleModule(
     'customer-funding',
     'customer-withdrawals',
@@ -510,43 +529,6 @@ export const CustomerDashboardPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  if (sidebarCollapsed) {
-                    openLoanSection('loan-overview');
-                  } else {
-                    setLoansExpanded((expanded) => !expanded);
-                  }
-                }}
-                className={navItemClass(isLoanSection ? 'loan-overview' : 'loans')}
-                aria-expanded={!sidebarCollapsed ? loansExpanded : undefined}
-              >
-                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                  request_quote
-                </span>
-                {!sidebarCollapsed && <><span className="flex-1">Loans</span><span className="material-symbols-outlined text-[16px]" aria-hidden="true">{loansExpanded ? 'expand_less' : 'expand_more'}</span></>}
-              </button>
-              {!sidebarCollapsed && loansExpanded && (
-                <div className="ml-5 flex flex-col gap-1 border-l border-light-outline pl-2 dark:border-dark-outline">
-                  {([
-                    ['loan-overview', 'Loan Centre', 'space_dashboard'],
-                    ['loan-products', 'Available Products', 'inventory_2'],
-                    ['loan-applications', 'My Applications', 'description'],
-                    ['offer-letters', 'Offer Letters', 'mark_email_read'],
-                    ['active-loans', 'Active Loans', 'account_balance_wallet'],
-                    ['repayment-schedule', 'Repayment Schedule', 'calendar_month'],
-                    ['repayment-history', 'Repayment History', 'history'],
-                    ['loan-history', 'Loan History', 'manage_search'],
-                    ['settled-loans', 'Settled Loans', 'task_alt'],
-                  ] as Array<[CustomerSection, string, string]>).map(([section, label, icon]) => (
-                    <button key={section} type="button" onClick={() => openLoanSection(section)} className={navItemClass(section)}>
-                      <span className="material-symbols-outlined text-[17px]" aria-hidden="true">{icon}</span>
-                      <span>{label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-              <button
-                type="button"
                 onClick={() => setCustomerSection('property')}
                 className={navItemClass('property')}
               >
@@ -555,6 +537,21 @@ export const CustomerDashboardPage: React.FC = () => {
                 </span>
                 {!sidebarCollapsed && <span>Property Financing</span>}
               </button>
+            </div>}
+
+            {/* LOAN MANAGEMENT */}
+            {showLoanManagement && <div className="flex flex-col gap-1">
+              {!sidebarCollapsed && (
+                <span className="px-2.5 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  LOAN MANAGEMENT
+                </span>
+              )}
+              {visibleLoanNavItems.map(({ section, label, icon }) => (
+                <button key={section} type="button" onClick={() => openLoanSection(section)} className={navItemClass(section)}>
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">{icon}</span>
+                  {!sidebarCollapsed && <span className="truncate">{label}</span>}
+                </button>
+              ))}
             </div>}
 
             {/* PAYMENTS */}
