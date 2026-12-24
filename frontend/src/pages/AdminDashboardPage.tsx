@@ -21,6 +21,7 @@ import { AdminCollectionWorkspacePage } from './AdminCollectionWorkspacePage';
 import { AdminLoanRecoveryPage } from './AdminLoanRecoveryPage';
 import { AdminSettledLoansPage } from './AdminSettledLoansPage';
 import { AdminStaffManagementPage } from './AdminStaffManagementPage';
+import { AdminAdministrationPage } from './AdminAdministrationPage';
 import { AdminKycPage, AdminKycQueueState, DEFAULT_ADMIN_KYC_QUEUE_STATE } from './AdminKycPage';
 import { AdminAccountingPage } from './AdminAccountingPage';
 import { Pagination } from '../components/Pagination';
@@ -81,6 +82,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [serverDashboard, setServerDashboard] = useState<AdminDashboardMetrics | null>(null);
   const [serverCustomers, setServerCustomers] = useState<ApiUser[]>([]);
+  const [customerOnboardingFilter, setCustomerOnboardingFilter] = useState('all');
   const [customersLoading, setCustomersLoading] = useState(false);
   const [openCustomerMenu, setOpenCustomerMenu] = useState<string | null>(null);
   const [customerMenuPosition, setCustomerMenuPosition] = useState<{ top: number; left: number } | null>(null);
@@ -390,6 +392,9 @@ export const AdminDashboardPage: React.FC = () => {
     gl: ['accounting.journals.view'],
     reports: ['accounting.reports.view'],
     'accounting-settings': ['accounting.audit.view'],
+    administrators: ['staff.view'],
+    'administrator-create': ['staff.create'],
+    'roles-permissions': ['roles.manage'],
   };
   const sectionPermissions = requiredPermissions[adminSection] ?? [];
   const sectionAllowed = !permissionsReady || Boolean(
@@ -459,11 +464,18 @@ export const AdminDashboardPage: React.FC = () => {
       branch: 'Server directory',
       balance: 0,
       status: customer.is_active ? 'Active' : 'Inactive',
+      onboarding: customer.onboarding,
     })).filter((customer) => {
       const haystack = `${customer.name} ${customer.phone} ${customer.accountNumber}`.toLowerCase();
-      return !searchQuery.trim() || haystack.includes(searchQuery.toLowerCase());
+      const onboardingStatus = customer.onboarding?.onboarding_status ?? 'not_started';
+      const matchesOnboarding = customerOnboardingFilter === 'all'
+        || (customerOnboardingFilter === 'incomplete' && ['not_started', 'in_progress'].includes(onboardingStatus))
+        || (customerOnboardingFilter === 'ready_to_submit' && onboardingStatus === 'ready_to_submit')
+        || (customerOnboardingFilter === 'submitted' && onboardingStatus === 'submitted')
+        || (customerOnboardingFilter === 'completed' && onboardingStatus === 'completed');
+      return (!searchQuery.trim() || haystack.includes(searchQuery.toLowerCase())) && matchesOnboarding;
     });
-  }, [serverCustomers, searchQuery]);
+  }, [customerOnboardingFilter, serverCustomers, searchQuery]);
 
   const filteredLoanApplications = useMemo(() => {
     const query = applicationQuery.trim().toLowerCase();
@@ -486,7 +498,7 @@ export const AdminDashboardPage: React.FC = () => {
   const customersPerPage = 10;
   const customerPageCount = Math.max(1, Math.ceil(filteredCustomers.length / customersPerPage));
   const visibleCustomers = filteredCustomers.slice((customerPage - 1) * customersPerPage, customerPage * customersPerPage);
-  useEffect(() => { setCustomerPage(1); }, [searchQuery, branchFilter]);
+  useEffect(() => { setCustomerPage(1); }, [searchQuery, branchFilter, customerOnboardingFilter]);
   useEffect(() => { if (customerPage > customerPageCount) setCustomerPage(customerPageCount); }, [customerPage, customerPageCount]);
   const kycPageSize = 8;
   const kycPageCount = Math.max(1, Math.ceil(kycQueue.length / kycPageSize));
@@ -592,6 +604,9 @@ export const AdminDashboardPage: React.FC = () => {
     reports: 'Reports & Audit',
     'accounting-settings': 'Accounting Setup',
     staff: 'Staff & Roles',
+    administrators: 'List of Admins',
+    'administrator-create': 'Create Admin',
+    'roles-permissions': 'Roles & Permissions',
     settings: 'System Settings',
     appearance: 'Appearance & Theme',
   };
@@ -826,6 +841,9 @@ export const AdminDashboardPage: React.FC = () => {
         <span className="px-2.5 font-label text-label-sm text-[var(--color-admin-sidebar-muted)] opacity-80">
           ADMINISTRATION
         </span>
+        {can('staff.view') && <button type="button" onClick={() => { setAdminSection('administrators'); setMobileMenuOpen(false); }} className={navClass('administrators')}><span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">group</span><span>List of Admins</span></span></button>}
+        {can('staff.create') && <button type="button" onClick={() => { setAdminSection('administrator-create'); setMobileMenuOpen(false); }} className={navClass('administrator-create')}><span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">person_add</span><span>Create Admin</span></span></button>}
+        {can('roles.manage') && <button type="button" onClick={() => { setAdminSection('roles-permissions'); setMobileMenuOpen(false); }} className={navClass('roles-permissions')}><span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">admin_panel_settings</span><span>Roles &amp; Permissions</span></span></button>}
         <button
           type="button"
           onClick={() => {
@@ -1410,6 +1428,14 @@ export const AdminDashboardPage: React.FC = () => {
               <div className="flex items-center justify-between">
                 <h1 className="font-headline text-headline-md">All Customers Directory</h1>
                 <div className="flex items-center gap-4">
+                  <label className="sr-only" htmlFor="customer-onboarding-filter">Filter onboarding status</label>
+                  <select id="customer-onboarding-filter" value={customerOnboardingFilter} onChange={(event) => setCustomerOnboardingFilter(event.target.value)} className="rounded border fs-input px-3 py-2 text-sm">
+                    <option value="all">All onboarding statuses</option>
+                    <option value="incomplete">Onboarding incomplete</option>
+                    <option value="ready_to_submit">Ready to submit</option>
+                    <option value="submitted">Onboarding submitted</option>
+                    <option value="completed">Completed onboarding</option>
+                  </select>
                   <button
                     type="button"
                     onClick={() => void refreshCustomers(true)}
@@ -1469,18 +1495,14 @@ export const AdminDashboardPage: React.FC = () => {
                           {formatNaira(c.balance)}
                         </td>
                         <td className="px-4 py-3">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm font-label text-label-sm ${
-                              c.status === 'Active'
-                                ? 'bg-emerald-500/15 text-[var(--color-success)]'
-                                : 'bg-amber-500/15 text-[var(--color-warning)]'
-                            }`}
-                          >
-                            <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
-                              {c.status === 'Active' ? 'check_circle' : 'schedule'}
+                          <div className="flex flex-col items-start gap-1">
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm font-label text-label-sm ${c.status === 'Active' ? 'bg-emerald-500/15 text-[var(--color-success)]' : 'bg-amber-500/15 text-[var(--color-warning)]'}`}>
+                              <span className="material-symbols-outlined text-[13px]" aria-hidden="true">{c.status === 'Active' ? 'check_circle' : 'schedule'}</span>
+                              Account {c.status}
                             </span>
-                            {c.status}
-                          </span>
+                            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Onboarding: {c.onboarding?.onboarding_status?.replaceAll('_', ' ') ?? 'not started'} · {c.onboarding?.completion_percent ?? 0}%</span>
+                            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">KYC: {c.onboarding?.kyc_status?.replaceAll('_', ' ') ?? 'not submitted'}</span>
+                          </div>
                         </td>
                         <td className="px-4 py-3 text-right">
                           <div data-customer-action-menu className="inline-flex relative">
@@ -1621,6 +1643,9 @@ export const AdminDashboardPage: React.FC = () => {
           {adminSection === 'repayment-detail' && adminLoanId && <AdminRepaymentDetailsPage loanId={adminLoanId} can={can} />}
           {adminSection.startsWith('collection-') && <AdminCollectionWorkspacePage active={adminSection} />}
           {adminSection === 'staff' && <AdminStaffManagementPage />}
+          {adminSection === 'administrators' && <AdminAdministrationPage mode="list" />}
+          {adminSection === 'administrator-create' && <AdminAdministrationPage mode="create" />}
+          {adminSection === 'roles-permissions' && <AdminAdministrationPage mode="roles" />}
           {adminSection === 'loan-recovery' && <AdminLoanRecoveryPage />}
           {adminSection === 'settled-loans' && <AdminSettledLoansPage />}
 

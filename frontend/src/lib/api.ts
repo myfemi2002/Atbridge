@@ -21,6 +21,7 @@ export interface ApiUser {
   created_at?: string;
   profile?: ApiProfile | null;
   permissions?: string[];
+  onboarding?: OnboardingProgress;
 }
 
 export interface ApiProfile {
@@ -66,7 +67,24 @@ export interface ApiProfile {
 }
 
 export interface OnboardingDocument { id: number; document_type: string; original_name: string; mime_type: string; size_bytes: number; status: string; created_at: string; }
-export interface OnboardingState { user: ApiUser; progress: { current_step: number; completion_percent: number; status: string; correction_note?: string | null; submitted_at?: string | null }; documents: OnboardingDocument[]; next_of_kin?: Record<string, string | null> | null; guarantors: Array<Record<string, unknown>>; submission?: { reference: string; status: string; submitted_at: string } | null; draft: Record<string, Record<string, unknown>>; }
+export interface OnboardingStep { step: number; label: string; }
+export interface OnboardingProgress {
+  current_step: number;
+  completion_percent: number;
+  status: string;
+  correction_note?: string | null;
+  submitted_at?: string | null;
+  onboarding_status: 'not_started' | 'in_progress' | 'ready_to_submit' | 'submitted' | 'completed' | string;
+  completed_steps: OnboardingStep[];
+  incomplete_steps: OnboardingStep[];
+  next_required_step?: number | null;
+  missing_requirements: string[];
+  onboarding_submitted: boolean;
+  kyc_status: string;
+  account_status: string;
+  available_actions: string[];
+}
+export interface OnboardingState { user: ApiUser; progress: OnboardingProgress; documents: OnboardingDocument[]; next_of_kin?: Record<string, string | null> | null; guarantors: Array<Record<string, unknown>>; submission?: { reference: string; status: string; submitted_at: string } | null; draft: Record<string, Record<string, unknown>>; }
 export interface AdminCustomerDetail {
   user: ApiUser;
   onboarding: OnboardingState['progress'];
@@ -416,6 +434,15 @@ export interface CustomerDashboard {
     status: string;
     correction_note?: string | null;
     submitted_at?: string | null;
+    onboarding_status: string;
+    completed_steps: OnboardingStep[];
+    incomplete_steps: OnboardingStep[];
+    next_required_step?: number | null;
+    missing_requirements: string[];
+    onboarding_submitted: boolean;
+    kyc_status: string;
+    account_status: string;
+    available_actions: string[];
   };
   applications: CustomerLoanApplication[];
   account_balance: string | null;
@@ -1296,10 +1323,28 @@ export function fetchLoanRecoveryCase(id: number) { return request<RecoveryCaseD
 export function addLoanRecoveryActivity(id: number, payload: { activity_type: string; outcome?: string; remarks: string; next_follow_up_date?: string }) { return request<RecoveryCaseDetail>(`/api/v1/admin/loan-recovery/${id}/activities`, { method: 'POST', body: JSON.stringify(payload) }); }
 export function addLoanRecoveryPromise(id: number, payload: { promised_amount: string; promised_date: string; remarks: string }) { return request<RecoveryCaseDetail>(`/api/v1/admin/loan-recovery/${id}/promises`, { method: 'POST', body: JSON.stringify(payload) }); }
 export interface AdminRole { id: number; code: string; name: string; description: string; permission_ids: number[]; is_active: boolean; is_system: boolean; created_at?: string; }
-export interface AdminStaffDetail { user: ApiUser; profile?: { staff_reference: string; job_designation?: string | null; employment_status: string } | null; roles: AdminRole[]; }
+export interface AdminStaffDetail { user: ApiUser; profile?: { staff_reference: string; branch?: string | null; job_designation?: string | null; employment_status: string } | null; roles: AdminRole[]; }
+export interface AdminAdministratorList { items: AdminStaffDetail[]; total: number; stats: { total: number; active: number; inactive: number; suspended: number }; }
 export function fetchAdminStaff() { return request<AdminStaffDetail[]>('/api/v1/admin/staff'); }
 export function fetchAdminRoles() { return request<AdminRole[]>('/api/v1/admin/roles'); }
+export function fetchAdminPermissions() { return request<Array<{ id: number; code: string; name: string; module: string }>>('/api/v1/admin/permissions'); }
+export function updateAdminRolePermissions(roleId: number, role: AdminRole, permissionIds: number[]) { return request<AdminRole>(`/api/v1/admin/roles/${roleId}/permissions`, { method: 'PUT', body: JSON.stringify({ code: role.code, name: role.name, description: role.description, permission_ids: permissionIds }) }); }
+export function fetchAdministrators(params: { q?: string; role?: string; branch?: string; status?: string; skip?: number; limit?: number } = {}) {
+  const query = new URLSearchParams();
+  if (params.q) query.set('q', params.q);
+  if (params.role) query.set('role', params.role);
+  if (params.branch) query.set('branch', params.branch);
+  if (params.status) query.set('status_filter', params.status);
+  if (params.skip !== undefined) query.set('skip', String(params.skip));
+  if (params.limit !== undefined) query.set('limit', String(params.limit));
+  return request<AdminAdministratorList>(`/api/v1/admin/administrators${query.toString() ? `?${query}` : ''}`, { cache: 'no-store' });
+}
+export function createAdministrator(payload: { full_name: string; phone: string; email: string; password: string; role_ids: number[]; branch?: string }) { return request<AdminStaffDetail>('/api/v1/admin/administrators', { method: 'POST', body: JSON.stringify(payload) }); }
 export function assignAdminStaffRoles(staffId: number, roleIds: number[]) { return request<AdminStaffDetail>(`/api/v1/admin/staff/${staffId}/roles`, { method: 'PATCH', body: JSON.stringify({ role_ids: roleIds }) }); }
+export function updateAdministratorStatus(userId: number, isActive: boolean, reason: string) { return request<ApiUser>(`/api/v1/admin/users/${userId}/status`, { method: 'PATCH', body: JSON.stringify({ is_active: isActive, reason }) }); }
+export function setAdministratorStatus(userId: number, status: 'active' | 'inactive' | 'suspended', reason: string) { return request<ApiUser>(`/api/v1/admin/administrators/${userId}/status`, { method: 'PATCH', body: JSON.stringify({ status, reason }) }); }
+export function resetAdministratorPassword(userId: number, password: string) { return request<ApiUser>(`/api/v1/admin/administrators/${userId}/reset-password`, { method: 'POST', body: JSON.stringify({ password }) }); }
+export function fetchAdministratorActivity(userId: number) { return request<Array<{ id: number; action: string; entity_type: string; entity_id?: string | null; details: string; created_at: string }>>(`/api/v1/admin/administrators/${userId}/activity`); }
 export function fetchEligibleCollectionStaff() { return request<Array<{ id: number; name: string; email: string; phone?: string | null; role: string }>>('/api/v1/admin/collections/eligible-staff'); }
 export function fetchCollectionDashboard(collectionDate?: string) { return request<CollectionDashboard>(`/api/v1/admin/collections/dashboard${collectionDate ? `?collection_date=${encodeURIComponent(collectionDate)}` : ''}`); }
 export function fetchAssignedCollectionCustomers() { return request<AssignedCollectionCustomer[]>('/api/v1/admin/collections/assigned-customers'); }
@@ -1353,7 +1398,7 @@ export function createAdminKycRequirement(payload: Omit<KycRequirement, 'id' | '
 export function updateAdminKycRequirement(id: number, payload: Omit<KycRequirement, 'id' | 'version' | 'created_at' | 'updated_at'>) { return request<KycRequirement>(`/api/v1/admin/kyc/configuration/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }); }
 export function fetchAdminKycRequirementVersions(id: number) { return request<Array<{ id: number; version: number; snapshot: Record<string, unknown>; changed_by_id?: number | null; created_at: string }>>(`/api/v1/admin/kyc/configuration/${id}/versions`); }
 
-export function fetchCustomerKyc() { return request<KycReviewDetail | { status: string; review: null; message: string }>('/api/v1/customer/kyc'); }
+export function fetchCustomerKyc() { return request<KycReviewDetail | { status: string; onboarding: OnboardingProgress; review: null; message: string }>('/api/v1/customer/kyc'); }
 export function resubmitCustomerKyc(note: string) { return request<KycReviewDetail>('/api/v1/customer/kyc/resubmit', { method: 'POST', body: JSON.stringify({ note }) }); }
 
 export function fetchAdminCustomer(customerId: number) {

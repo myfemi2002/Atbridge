@@ -10,6 +10,7 @@ Audit date: 2026-12-22. This is a code/configuration review plus local automated
 - Customer-facing loan/KYC/document queries include ownership checks in the reviewed endpoints.
 - Sensitive identity fields are encrypted/masked through the privacy helpers; document storage is private in development.
 - Login throttling and negative authorization checks are covered by local tests.
+- Password-reset requests are now bounded to three per email/IP key per 15-minute window while preserving the same non-enumerating 202 response.
 - Production configuration now rejects SQLite, insecure cookies or an empty field-encryption key when `APP_ENV=production`.
 
 ## Open findings
@@ -22,5 +23,6 @@ Audit date: 2026-12-22. This is a code/configuration review plus local automated
 | P1 | No dependency vulnerability scan or external penetration test was run | Run approved SCA, secret scan and penetration review before launch |
 | P1 | Audit-event immutability/correlation-ID enforcement is not proven at database/infrastructure level | Add append-only database policy, correlation IDs and protected export/retention controls |
 | P2 | CORS and session settings are environment-driven but production values are not evidenced | Restrict origins to the deployed frontend and verify SameSite/secure cookie behaviour |
+| P1 | General API rate limiting beyond login and password-reset endpoints is not implemented | Add an approved edge/API-gateway rate-limit policy before public production exposure |
 
 No secrets, production data, provider calls or customer documents were accessed during this audit.

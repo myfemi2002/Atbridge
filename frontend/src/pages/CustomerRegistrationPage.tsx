@@ -115,10 +115,11 @@ export const CustomerRegistrationPage: React.FC = () => {
         employment_category: profile.employment_category ?? '', employer: profile.employer ?? '', state_of_employment: profile.state_of_employment ?? '', local_government_of_employment: profile.local_government_of_employment ?? '', department: profile.department ?? '', staff_id: profile.staff_id ?? '', payroll_number: profile.payroll_number ?? '', job_designation: profile.job_designation ?? '', salary_grade_level: profile.salary_grade_level ?? '', employment_date: profile.employment_date ?? '', employment_status: profile.employment_status ?? '',
         gross_monthly_salary: profile.gross_monthly_salary ?? '', net_monthly_salary: profile.net_monthly_salary ?? '', existing_loan_deductions: profile.existing_loan_deductions ?? '0', financial_commitments: profile.financial_commitments ?? '0', other_income: profile.other_income ?? '0', bank_name: profile.bank_name ?? '', account_holder_name: profile.bank_account_holder_name ?? '',
       }));
-      const draft = saved.draft?.[String(saved.progress.current_step)] ?? {};
+      const resumeStep = saved.progress.next_required_step ?? saved.progress.current_step;
+      const draft = saved.draft?.[String(resumeStep)] ?? {};
       const safeDraft = Object.fromEntries(Object.entries(draft).filter(([key, value]) => !['password', 'confirm_password'].includes(key) && (typeof value === 'string' || typeof value === 'boolean'))) as Record<string, FormValue>;
       setForm((current) => ({ ...current, ...safeDraft }));
-      setStep(Math.min(Math.max(saved.progress.current_step, 2), 7) as Step);
+      setStep(Math.min(Math.max(resumeStep, 2), 7) as Step);
     }).catch(() => undefined);
   }, []);
 

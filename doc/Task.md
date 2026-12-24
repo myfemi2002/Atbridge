@@ -238,4 +238,11 @@ Task ID / date / status / dependency or blocker / changed files / actual test co
 - [x] Added accounting readiness, GL integrity and derived trial-balance endpoints plus `/admin/accounting/settings` navigation.
 - [x] Added a non-null journal source uniqueness index and production configuration guards for PostgreSQL, secure cookies and field encryption.
 - [x] Improved bank reconciliation suggestions with reference/customer/loan/date/amount scoring and manual amount validation.
-- Verification: backend `python -m pytest -q` -> 19 passed; Alembic upgrade -> passed on SQLite smoke DB; frontend lint/build -> passed. PostgreSQL, backup/restore, provider sandboxes and browser UAT remain outstanding.
+- Verification: backend `python -m pytest -q` -> 20 passed, 1 PostgreSQL-only test skipped; Alembic upgrade -> passed on SQLite smoke DB; frontend lint/build -> passed. PostgreSQL, backup/restore, provider sandboxes and browser UAT remain outstanding.
+
+### 2026-12-22 - PostgreSQL and staging preparation
+- [x] Confirmed local PostgreSQL 18.4 installation/service availability without exposing or guessing credentials.
+- [x] Added isolated PostgreSQL validation, custom-format backup, hash verification and restore scripts with production-target refusal checks.
+- [x] Added staging environment templates, migration/data-validation guidance, institutional handover checklist, external integration readiness and production release checklist.
+- [x] Added a PostgreSQL-only concurrent journal-source uniqueness test and password-reset request throttling.
+- Verification: PostgreSQL authentication/migration execution remains pending; local regression and frontend checks must be rerun after this phase.

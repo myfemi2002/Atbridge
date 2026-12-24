@@ -2,7 +2,7 @@
 
 ## Automated evidence
 
-- Backend: `python -m pytest -q` — 19 passed on the local SQLite smoke database.
+- Backend: `python -m pytest -q` — 20 passed and 1 PostgreSQL-only concurrency test skipped on the local SQLite smoke database.
 - Alembic: `python -m alembic upgrade head` — passed locally through `x0y1z2a3b4c5`.
 - Frontend: `npm.cmd run lint` — passed.
 - Frontend: `npm.cmd run build -- --configLoader runner` — passed with the existing large-chunk warning.

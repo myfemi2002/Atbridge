@@ -1,11 +1,25 @@
 ﻿import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { useEffect } from 'react';
 import { formatNaira } from '../data/finserveData';
 import { ResilientImage } from '../components/ResilientImage';
 import { CustomerSubViews } from '../components/CustomerSubViews';
 import { CustomerLoanCentrePages } from './CustomerLoanCentrePages';
 import { CustomerSection } from '../types';
 import { CustomerKycPage } from './CustomerKycPage';
+import { getOnboarding, logoutCustomer, OnboardingProgress } from '../lib/api';
+
+const onboardingStageLabel = (progress: OnboardingProgress | null) => {
+  if (!progress) return 'Account status unavailable';
+  if (progress.kyc_status === 'verified') return 'KYC Verified';
+  if (progress.kyc_status === 'additional_information') return 'Action Required';
+  if (progress.kyc_status === 'reverification_required') return 'Reverification Required';
+  if (progress.kyc_status === 'rejected') return 'KYC Rejected';
+  if (progress.kyc_status === 'under_review') return 'KYC Under Review';
+  if (progress.onboarding_status === 'submitted') return 'KYC Pending Review';
+  if (progress.onboarding_status === 'ready_to_submit') return 'Ready to Submit';
+  return 'Onboarding Incomplete';
+};
 
 const ACTIVITY_SERIES: Record<
   'Weekly' | 'Monthly' | 'Yearly',
@@ -80,6 +94,8 @@ export const CustomerDashboardPage: React.FC = () => {
   const [activityRange, setActivityRange] = useState<'Weekly' | 'Monthly' | 'Yearly'>('Monthly');
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [onboardingProgress, setOnboardingProgress] = useState<OnboardingProgress | null>(null);
+  const [onboardingReminderOpen, setOnboardingReminderOpen] = useState(false);
   const loanSections: CustomerSection[] = [
     'loan-overview',
     'loan-products',
@@ -109,6 +125,23 @@ export const CustomerDashboardPage: React.FC = () => {
   const [newGoalName, setNewGoalName] = useState('Rent Reserve');
   const [newGoalType, setNewGoalType] = useState<'Regular' | 'Target' | 'Fixed'>('Target');
   const [newGoalTarget, setNewGoalTarget] = useState('400000');
+
+  useEffect(() => {
+    if (!profile.email) return undefined;
+    let active = true;
+    void getOnboarding().then((state) => {
+      if (!active) return;
+      const progress = state.progress;
+      setOnboardingProgress(progress);
+      const needsAction = !progress.onboarding_submitted && progress.onboarding_status !== 'completed';
+      const reminderKey = `atbridge-onboarding-reminder:${profile.email.toLowerCase()}`;
+      if (needsAction && typeof window !== 'undefined' && !window.sessionStorage.getItem(reminderKey)) {
+        window.sessionStorage.setItem(reminderKey, '1');
+        setOnboardingReminderOpen(true);
+      }
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [profile.email]);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
   const totalSavings = savingsGoals.reduce((acc, g) => acc + g.saved, 0);
@@ -206,6 +239,28 @@ export const CustomerDashboardPage: React.FC = () => {
       customerLoanId: ids.loan ?? null,
     });
   };
+
+  const resumeOnboarding = () => {
+    setOnboardingReminderOpen(false);
+    navigate('register');
+  };
+
+  const handleLogout = async () => {
+    try { await logoutCustomer(); } catch { /* Clear local navigation even if the server is unavailable. */ }
+    if (typeof window !== 'undefined' && profile.email) {
+      window.sessionStorage.removeItem(`atbridge-onboarding-reminder:${profile.email.toLowerCase()}`);
+    }
+    navigate('welcome');
+  };
+
+  const statusLabel = onboardingStageLabel(onboardingProgress);
+  const statusTone = statusLabel === 'KYC Verified'
+    ? 'bg-emerald-100 text-emerald-800'
+    : statusLabel === 'KYC Rejected'
+      ? 'bg-red-100 text-red-800'
+      : statusLabel === 'KYC Under Review'
+        ? 'bg-blue-100 text-blue-800'
+        : 'bg-amber-100 text-amber-800';
 
   const navItemClass = (section: CustomerSection) =>
     customerSection === section
@@ -483,6 +538,12 @@ export const CustomerDashboardPage: React.FC = () => {
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">verified_user</span>
                 {!sidebarCollapsed && <span>KYC Verification</span>}
               </button>
+              {onboardingProgress && !onboardingProgress.onboarding_submitted && onboardingProgress.onboarding_status !== 'completed' && (
+                <button type="button" onClick={resumeOnboarding} className={navItemClass('dashboard')}>
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">edit_note</span>
+                  {!sidebarCollapsed && <span>Complete Onboarding · {onboardingProgress.completion_percent}%</span>}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setCustomerSection('security')}
@@ -510,7 +571,7 @@ export const CustomerDashboardPage: React.FC = () => {
         <div className="sidebar-footer shrink-0 p-gutter-md border-t border-light-outline dark:border-dark-outline">
           <button
             type="button"
-            onClick={() => navigate('welcome')}
+            onClick={() => void handleLogout()}
             className="w-full flex items-center gap-gutter-sm px-2.5 py-2 rounded text-[var(--color-danger)] hover:bg-red-500/10 font-label text-label-lg"
           >
             <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
@@ -539,7 +600,7 @@ export const CustomerDashboardPage: React.FC = () => {
                 Good morning, {profile.firstName}
               </p>
               <span className="font-label text-label-sm text-[var(--color-primary)]">
-                {profile.kycVerified ? 'Verified' : 'Pending verification'} • {profile.kycTier}
+                {statusLabel}
               </span>
             </div>
           </div>
@@ -554,12 +615,17 @@ export const CustomerDashboardPage: React.FC = () => {
                 Here is an overview of your finances.
               </p>
             </div>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-[var(--color-active-nav-bg)] text-[var(--color-active-nav-text)] font-label text-label-sm">
+            <button
+              type="button"
+              onClick={() => onboardingProgress?.onboarding_submitted ? setCustomerSection('kyc') : resumeOnboarding()}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-sm font-label text-label-sm hover:opacity-80 ${statusTone}`}
+              aria-label={`View ${statusLabel}`}
+            >
               <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                 verified
               </span>
-              {profile.kycVerified ? 'KYC Verified' : 'KYC Pending Review'}
-            </span>
+              {statusLabel}
+            </button>
           </div>
 
           <div className="flex items-center gap-gutter-sm relative">
@@ -668,7 +734,7 @@ export const CustomerDashboardPage: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setProfileMenuOpen(false);
-                      navigate('welcome');
+                      void handleLogout();
                     }}
                     className="px-3 py-2 rounded text-left font-label text-label-lg text-[var(--color-danger)] hover:bg-red-500/10"
                   >
@@ -724,6 +790,35 @@ export const CustomerDashboardPage: React.FC = () => {
             </>
           ) : (
             <>
+              {onboardingProgress && !onboardingProgress.onboarding_submitted && onboardingProgress.onboarding_status !== 'completed' && (
+                <section className="fs-card border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/20 dark:border-emerald-800 p-gutter-md lg:p-gutter-lg">
+                  <div className="flex flex-col gap-gutter-md md:flex-row md:items-center md:justify-between">
+                    <div className="min-w-0">
+                      <div className="flex items-center justify-between gap-3">
+                        <h2 className="font-title text-title-md text-emerald-900 dark:text-emerald-100">
+                          {onboardingProgress.onboarding_status === 'ready_to_submit' ? 'Your profile is ready to submit' : 'Complete your onboarding'}
+                        </h2>
+                        <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">{onboardingProgress.completion_percent}%</span>
+                      </div>
+                      <p className="mt-1 text-sm text-emerald-900/75 dark:text-emerald-100/75">
+                        {onboardingProgress.onboarding_status === 'ready_to_submit' ? 'Review your information and submit it for verification.' : 'Complete your remaining information to submit your account for verification.'}
+                      </p>
+                      <div className="mt-3 h-2 overflow-hidden rounded-full bg-emerald-100 dark:bg-emerald-900/50" role="progressbar" aria-valuenow={onboardingProgress.completion_percent} aria-valuemin={0} aria-valuemax={100}>
+                        <div className="h-full rounded-full bg-emerald-700" style={{ width: `${onboardingProgress.completion_percent}%` }} />
+                      </div>
+                      <p className="mt-2 text-xs text-emerald-900/70 dark:text-emerald-100/70">
+                        Next step: {onboardingProgress.incomplete_steps[0]?.label ?? 'Review and submission'}
+                      </p>
+                      {onboardingProgress.missing_requirements.length > 0 && onboardingProgress.onboarding_status !== 'ready_to_submit' && (
+                        <p className="mt-1 text-xs text-emerald-900/70 dark:text-emerald-100/70">Missing: {onboardingProgress.missing_requirements.slice(0, 3).join(', ')}</p>
+                      )}
+                    </div>
+                    <button type="button" onClick={resumeOnboarding} className="shrink-0 rounded bg-emerald-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900">
+                      {onboardingProgress.onboarding_status === 'ready_to_submit' ? 'Review & Submit' : 'Continue Onboarding'} <span aria-hidden="true">→</span>
+                    </button>
+                  </div>
+                </section>
+              )}
               {/* Top Row: Balance Card + Quick Actions */}
               <section className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-stretch">
                 {/* Brand Accent Account Balance Card */}
@@ -1453,6 +1548,36 @@ export const CustomerDashboardPage: React.FC = () => {
           </button>
         </nav>
       </div>
+
+      {onboardingReminderOpen && onboardingProgress && !onboardingProgress.onboarding_submitted && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="presentation">
+          <section role="dialog" aria-modal="true" aria-labelledby="onboarding-reminder-title" className="fs-modal w-full max-w-lg rounded-xl border p-5 shadow-xl">
+            <div className="flex justify-end">
+              <button type="button" onClick={() => setOnboardingReminderOpen(false)} aria-label="Close onboarding reminder" className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+              </button>
+            </div>
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-800">
+              <span className="material-symbols-outlined" aria-hidden="true">assignment</span>
+            </div>
+            <h2 id="onboarding-reminder-title" className="mt-4 text-center font-title text-title-lg">{onboardingProgress.onboarding_status === 'ready_to_submit' ? 'Your information is ready' : "Let's complete your profile"}</h2>
+            <p className="mt-2 text-center text-sm text-slate-600 dark:text-slate-300">Complete your onboarding information to enable us to review your account and provide the financial services available to you.</p>
+            <div className="mt-5 rounded-lg bg-slate-50 p-4 dark:bg-slate-900">
+              <div className="flex items-center justify-between text-sm font-semibold"><span>Profile completion</span><span className="text-emerald-700">{onboardingProgress.completion_percent}%</span></div>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><div className="h-full rounded-full bg-emerald-700" style={{ width: `${onboardingProgress.completion_percent}%` }} /></div>
+              <p className="mt-2 text-xs text-slate-500">{onboardingProgress.completed_steps.length} of 7 stages completed</p>
+              <div className="mt-3 divide-y divide-slate-200 dark:divide-slate-700">
+                {[...onboardingProgress.completed_steps, ...onboardingProgress.incomplete_steps].sort((a, b) => a.step - b.step).map((stage) => {
+                  const complete = onboardingProgress.completed_steps.some((item) => item.step === stage.step);
+                  return <div key={stage.step} className="flex items-center justify-between gap-3 py-2 text-xs"><span className="flex items-center gap-2"><span className={`material-symbols-outlined text-[15px] ${complete ? 'text-emerald-600' : 'text-slate-400'}`} aria-hidden="true">{complete ? 'check_circle' : 'radio_button_unchecked'}</span>{stage.label}</span><span className={complete ? 'text-emerald-700' : 'text-slate-500'}>{complete ? 'Completed' : 'Outstanding'}</span></div>;
+                })}
+              </div>
+            </div>
+            <button type="button" onClick={resumeOnboarding} className="mt-4 w-full rounded bg-emerald-800 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-900">{onboardingProgress.onboarding_status === 'ready_to_submit' ? 'Review & Submit' : 'Complete My Profile'} <span aria-hidden="true">→</span></button>
+            <button type="button" onClick={() => setOnboardingReminderOpen(false)} className="mt-3 w-full text-center text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">Remind me later</button>
+          </section>
+        </div>
+      )}
 
       {/* Action Modals (Top up savings goal, New savings plan, Loan repayment, Quick Fund) */}
       {modalType && (

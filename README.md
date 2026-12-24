@@ -73,3 +73,5 @@ Collection agents operate inside the existing staff administration portal. Exist
 ## Production-readiness audit
 
 The current release is **not ready for production**. See `doc/SystemAudit.md`, `doc/SecurityAudit.md` and `doc/ProductionReadiness.md`. Local SQLite smoke tests and frontend checks pass, but PostgreSQL validation, backup/restore, approved accounting configuration, provider sandboxes and browser UAT remain outstanding. Finance staff can review the live readiness and read-only GL integrity checks at `/admin/accounting/settings`.
+
+Staging preparation includes `scripts/validate-postgresql.ps1`, `scripts/backup-postgresql.ps1`, `scripts/verify-backup.ps1` and `scripts/restore-postgresql.ps1`. The phase checklist is in `doc/StabilisationChecklist.md`. These scripts require an isolated database and secure credential mechanism; they do not reset active databases or accept passwords on the command line.

@@ -255,6 +255,9 @@ const adminSectionFromPath = (pathname: string): AdminSection => {
   if (/^\/admin\/kyc\/settings\/?$/.test(pathname)) return 'kyc-settings';
   if (/^\/admin\/kyc\/reports\/?$/.test(pathname)) return 'kyc-reports';
   if (/^\/admin\/accounting\/settings\/?$/.test(pathname)) return 'accounting-settings';
+  if (/^\/admin\/administrators\/create\/?$/.test(pathname)) return 'administrator-create';
+  if (/^\/admin\/administrators\/?$/.test(pathname)) return 'administrators';
+  if (/^\/admin\/roles\/?$/.test(pathname)) return 'roles-permissions';
   if (pathname.match(/^\/admin\/offer-letters\/templates\/create\/?$/) || pathname.match(/^\/admin\/offer-letters\/create\/?$/)) return 'offer-letter-template-create';
   if (pathname.match(/^\/admin\/offer-letters\/templates\/\d+\/edit\/?$/) || pathname.match(/^\/admin\/offer-letters\/\d+\/edit\/?$/)) return 'offer-letter-template-edit';
   if (pathname.match(/^\/admin\/offer-letters\/templates\/?$/)) return 'offer-letter-templates';
@@ -322,6 +325,9 @@ const adminSectionFromPath = (pathname: string): AdminSection => {
     reports: 'reports',
     accounting: 'accounting-settings',
     staff: 'staff',
+    administrators: 'administrators',
+    roles: 'roles-permissions',
+    'administrator-create': 'administrator-create',
     settings: 'settings',
     appearance: 'appearance',
   };
@@ -395,6 +401,9 @@ const pathForRoute = (
     'credit-assessment-policies': '/admin/credit-assessment/policies',
   };
   if (route === 'admin' && options?.adminSection && creditConfigPath[options.adminSection]) path = creditConfigPath[options.adminSection]!;
+  if (route === 'admin' && options?.adminSection === 'administrators') path = '/admin/administrators';
+  if (route === 'admin' && options?.adminSection === 'administrator-create') path = '/admin/administrators/create';
+  if (route === 'admin' && options?.adminSection === 'roles-permissions') path = '/admin/roles';
   if (route === 'dashboard' && options?.customerSection) {
     const section = options.customerSection;
     if (section === 'loan-overview' || section === 'loans') path = '/customer/loans';
@@ -417,7 +426,7 @@ const pathForRoute = (
     const loanSections: CustomerSection[] = ['loan-overview', 'loan-products', 'loan-product-detail', 'loan-apply', 'loan-applications', 'loan-application-detail', 'offer-letters', 'offer-detail', 'active-loans', 'active-loan-detail', 'repayment-schedule', 'repayment-history', 'loan-history', 'settled-loans'];
     if (options.customerSection !== 'kyc' && !loanSections.includes(options.customerSection)) path = `${path}/${options.customerSection}`;
   }
-  const hasDedicatedAdminPath = route === 'admin' && (Boolean(options?.adminLoanProductId) || options?.adminSection === 'loan-product-create' || Boolean(options?.adminLoanApplicationId) || Boolean(options?.adminLoanId) || options?.adminSection === 'offer-letter-template-create' || Boolean(options?.adminOfferLetterTemplateId) || Boolean(options?.adminKycCustomerId) || options?.adminSection === 'kyc-settings' || options?.adminSection === 'kyc-reports' || options?.adminSection === 'accounting-settings');
+  const hasDedicatedAdminPath = route === 'admin' && (Boolean(options?.adminLoanProductId) || options?.adminSection === 'loan-product-create' || Boolean(options?.adminLoanApplicationId) || Boolean(options?.adminLoanId) || options?.adminSection === 'offer-letter-template-create' || Boolean(options?.adminOfferLetterTemplateId) || Boolean(options?.adminKycCustomerId) || options?.adminSection === 'kyc-settings' || options?.adminSection === 'kyc-reports' || options?.adminSection === 'accounting-settings' || options?.adminSection === 'administrators' || options?.adminSection === 'administrator-create' || options?.adminSection === 'roles-permissions');
   if (route === 'admin' && options?.adminSection && options.adminSection !== 'dashboard' && !hasDedicatedAdminPath && !creditConfigPath[options.adminSection] && !collectionPath[options.adminSection]) {
     path = `${path}/${options.adminSection}`;
   }

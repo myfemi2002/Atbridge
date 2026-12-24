@@ -14,7 +14,7 @@ The release is blocked by approved financial configuration/classifications, Post
 
 | Check | Result |
 |---|---|
-| `Push-Location backend; python -m pytest -q` | 19 passed, 1 dependency deprecation warning |
+| `Push-Location backend; python -m pytest -q` | 20 passed, 1 PostgreSQL-only test skipped, 1 dependency deprecation warning |
 | `Push-Location backend; python -m alembic upgrade head` | Passed on the local SQLite smoke database, including `x0y1z2a3b4c5` |
 | Backend `py_compile` for changed accounting/config modules | Passed |
 | `Push-Location frontend; npm.cmd run lint` | Passed (`tsc --noEmit`) |

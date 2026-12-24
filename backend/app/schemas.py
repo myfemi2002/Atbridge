@@ -80,6 +80,32 @@ class StaffCreateIn(BaseModel):
     branch: str | None = Field(default=None, max_length=120)
 
 
+class AdministratorCreateIn(BaseModel):
+    full_name: str = Field(min_length=3, max_length=160)
+    phone: str = Field(min_length=7, max_length=32)
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=12, max_length=128)
+    role_ids: list[int] = Field(default_factory=list)
+    branch: str | None = Field(default=None, max_length=120)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        value = value.strip().lower()
+        if "@" not in value or "." not in value.rsplit("@", 1)[-1]:
+            raise ValueError("Enter a valid email address")
+        return value
+
+
+class AdminPasswordResetIn(BaseModel):
+    password: str = Field(min_length=12, max_length=128)
+
+
+class AdministratorStatusIn(BaseModel):
+    status: str = Field(pattern=r"^(active|inactive|suspended)$")
+    reason: str = Field(min_length=3, max_length=500)
+
+
 class UserStatusIn(BaseModel):
     is_active: bool
     reason: str = Field(min_length=3, max_length=500)
@@ -185,6 +211,15 @@ class OnboardingProgressOut(BaseModel):
     status: str
     correction_note: str | None = None
     submitted_at: datetime | None = None
+    onboarding_status: str = "in_progress"
+    completed_steps: list[dict] = Field(default_factory=list)
+    incomplete_steps: list[dict] = Field(default_factory=list)
+    next_required_step: int | None = None
+    missing_requirements: list[str] = Field(default_factory=list)
+    onboarding_submitted: bool = False
+    kyc_status: str = "not_submitted"
+    account_status: str = "active"
+    available_actions: list[str] = Field(default_factory=list)
 
 
 class OnboardingStateOut(BaseModel):
@@ -356,6 +391,10 @@ class StaffCustomerCreateIn(BaseModel):
 
 class MeOut(UserOut):
     profile: ProfileOut | None = None
+
+
+class AdminCustomerDirectoryOut(MeOut):
+    onboarding: OnboardingProgressOut
 
 
 class AdminCustomerUpdateIn(ProfileUpdateIn):
@@ -668,6 +707,7 @@ class StaffProfileOut(BaseModel):
     id: int
     user_id: int
     staff_reference: str
+    branch: str | None = None
     department_id: int | None = None
     job_designation: str | None = None
     other_names: str | None = None
@@ -679,6 +719,12 @@ class StaffDetailOut(BaseModel):
     user: UserOut
     profile: StaffProfileOut | None = None
     roles: list[RoleOut] = Field(default_factory=list)
+
+
+class AdministratorListOut(BaseModel):
+    items: list[StaffDetailOut]
+    total: int
+    stats: dict[str, int]
 
 
 class QuoteOut(BaseModel):

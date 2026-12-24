@@ -619,3 +619,10 @@ Record factual project changes in reverse chronological order. This is a documen
 - Added a source uniqueness safeguard for non-legacy financial journals and rejected unsafe production configuration combinations.
 - Improved reconciliation suggestions with scored reference/customer/loan/date/amount signals and prevented manual matches with mismatched amounts.
 - Verification: backend `python -m pytest -q` -> 19 passed; local Alembic upgrade, frontend lint and production build passed. PostgreSQL, backup/restore and browser UAT remain unverified.
+
+## 2026-12-22 - PostgreSQL and staging preparation
+
+- Confirmed PostgreSQL 18.4 client/service availability without guessing or exposing credentials; authenticated Atbridge validation remains pending.
+- Added isolated PostgreSQL migration/test validation, custom-format backup, SHA-256 verification and safe restore scripts.
+- Added staging environment templates, migration guidance, institutional handover checklist, external integration matrix and production release gates.
+- Added a PostgreSQL-only concurrent journal-source test and bounded password-reset requests.

@@ -101,6 +101,9 @@ export type AdminSection =
   | 'reports'
   | 'accounting-settings'
   | 'staff'
+  | 'administrators'
+  | 'administrator-create'
+  | 'roles-permissions'
   | 'settings'
   | 'appearance';
 

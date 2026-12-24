@@ -77,3 +77,15 @@ def test_password_reset_is_expiring_and_single_use():
         assert client.post("/api/v1/auth/reset-password", json={"token": raw_token, "password": "Another-Atbridge-2026!"}).status_code == 400
         assert client.post("/api/v1/auth/login", json={"email": email, "password": "Old-Atbridge-2026!"}).status_code == 401
         assert client.post("/api/v1/auth/login", json={"email": email, "password": "New-Atbridge-2026!"}).status_code == 200
+
+
+def test_password_reset_requests_are_rate_limited_without_account_enumeration():
+    email = f"reset-limit-{uuid4().hex[:8]}@example.com"
+    with SessionLocal() as db:
+        db.add(User(email=email, password_hash=hash_password("Reset-Limit-Atbridge-2026!"), first_name="Reset", last_name="Limit", role="customer"))
+        db.commit()
+    with TestClient(app) as client:
+        responses = [client.post("/api/v1/auth/forgot-password", json={"email": email}).status_code for _ in range(4)]
+    assert responses == [202, 202, 202, 202]
+    with SessionLocal() as db:
+        assert db.query(PasswordResetToken).join(User, User.id == PasswordResetToken.user_id).where(User.email == email).count() == 3

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { adminCustomerDocumentUrl, fetchCustomerKyc, resubmitCustomerKyc, uploadCustomerDocument, KycReviewDetail } from '../lib/api';
+import { adminCustomerDocumentUrl, fetchCustomerKyc, getOnboarding, resubmitCustomerKyc, uploadCustomerDocument, KycReviewDetail, OnboardingProgress } from '../lib/api';
 
 const statusLabel = (value: string) => value.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 const statusClass = (value: string) => ({
@@ -13,8 +13,9 @@ const statusClass = (value: string) => ({
 const Card: React.FC<React.PropsWithChildren<{ className?: string }>> = ({ children, className = '' }) => <section className={`fs-card border p-4 ${className}`}>{children}</section>;
 
 export const CustomerKycPage: React.FC = () => {
-  const { pushToast } = useApp();
+  const { navigate, pushToast } = useApp();
   const [detail, setDetail] = useState<KycReviewDetail | null>(null);
+  const [onboarding, setOnboarding] = useState<OnboardingProgress | null>(null);
   const [message, setMessage] = useState('');
   const [documentType, setDocumentType] = useState('government_id');
   const [file, setFile] = useState<File | null>(null);
@@ -25,7 +26,8 @@ export const CustomerKycPage: React.FC = () => {
   const load = async () => {
     setLoading(true); setError('');
     try {
-      const result = await fetchCustomerKyc();
+      const [result, onboardingState] = await Promise.all([fetchCustomerKyc(), getOnboarding()]);
+      setOnboarding(onboardingState.progress);
       if ('review' in result && result.review === null) setDetail(null);
       else setDetail(result as KycReviewDetail);
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to load your KYC status.'); }
@@ -51,7 +53,25 @@ export const CustomerKycPage: React.FC = () => {
 
   if (loading) return <Card><p className="text-sm text-slate-500">Loading KYC verification…</p></Card>;
   if (error && !detail) return <Card><p className="text-sm text-red-700">{error}</p><button type="button" onClick={() => void load()} className="mt-3 rounded border px-3 py-2 text-sm">Try again</button></Card>;
-  if (!detail) return <Card><h1 className="font-headline text-headline-md">KYC Verification</h1><p className="mt-2 text-sm text-slate-500">Your verification status will appear here after you submit onboarding.</p></Card>;
+  if (!detail) {
+    const readyToSubmit = onboarding?.onboarding_status === 'ready_to_submit';
+    return <Card>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <p className="text-sm font-semibold text-emerald-800">Account verification</p>
+          <h1 className="mt-1 font-headline text-headline-md">{readyToSubmit ? 'Your information is ready for submission' : 'Complete your onboarding'}</h1>
+          <p className="mt-2 text-sm text-slate-600">{readyToSubmit ? 'Review and submit your saved information so our team can begin verification.' : 'Your KYC review will appear here after onboarding is submitted. Complete the remaining registration steps to continue.'}</p>
+        </div>
+        {onboarding && <span className="shrink-0 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">{onboarding.completion_percent}% complete</span>}
+      </div>
+      {onboarding && <>
+        <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-700" style={{ width: `${onboarding.completion_percent}%` }} /></div>
+        <p className="mt-2 text-xs text-slate-500">Next step: {onboarding.incomplete_steps[0]?.label ?? 'Review and submission'}</p>
+        {onboarding.missing_requirements.length > 0 && <p className="mt-1 text-xs text-slate-500">Missing: {onboarding.missing_requirements.slice(0, 4).join(', ')}</p>}
+      </>}
+      <button type="button" onClick={() => navigate('register')} className="mt-5 rounded bg-emerald-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900">{readyToSubmit ? 'Review & Submit' : 'Continue Onboarding'} <span aria-hidden="true">→</span></button>
+    </Card>;
+  }
 
   const canResubmit = ['additional_information', 'rejected', 'reverification_required'].includes(detail.status);
   return <div className="flex flex-col gap-4">

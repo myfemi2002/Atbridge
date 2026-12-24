@@ -12,4 +12,8 @@ frontend/dist/
 ui_ux/extracted/
 *.log
 *.crdownload
+backups/
+restored-private-storage/
+*.dump
+*.backup
 ~$*

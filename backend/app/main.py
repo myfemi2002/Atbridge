@@ -28,13 +28,14 @@ from .privacy import encrypt_field, lookup_digest
 from .offer_letters import generate_accepted_offer_document, generate_offer_document, render_offer_template_preview
 from .offer_letter_templates import ALLOWED_VARIABLES, DEFAULT_MASTER_HTML, content_hash, html_to_text, sanitize_html
 from .reference_data import BANKS, EMPLOYMENT_CATEGORIES, STATE_LGAS
-from .schemas import AdminCustomerDetailOut, AdminCustomerUpdateIn, AdminDashboardTransactionOut, AdminLoanApplicationOut, ApplicationActionIn, AuditEventOut, ContactSubmissionIn, ContactSubmissionOut, CorrectionRequestIn, CustomerDashboardOut, CustomerDocumentOut, DashboardOut, DepartmentIn, DepartmentOut, DisbursementIn, DraftSaveIn, EmploymentStepIn, FinancialStepIn, ForgotPasswordIn, GuarantorIn, IdentityStepIn, InstallmentOut, InterestAdjustmentIn, InterestAdjustmentOut, KycAssignIn, KycCheckReviewIn, KycDecisionIn, KycDocumentReviewIn, KycInformationRequestIn, KycRequirementIn, KycRequirementOut, KycResubmitIn, KycReverifyIn, LoanApplicantSummaryOut, LoanApplicationAssignmentIn, LoanApplicationCorrectionIn, LoanApplicationDraftIn, LoanApplicationDraftOut, LoanApplicationIn, LoanApplicationOut, LoanApplicationStatusHistoryOut, LoanApplicationStatusIn, LoanCalculatorIn, LoanOut, LoanProductConfigurationIn, LoanProductIn, LoanProductManageIn, LoanProductManageOut, LoanProductOut, LoanProductVersionOut, LoanStatementOut, LoanSummaryReportOut, LoginIn, MeOut, NextOfKinIn, NotificationOut, OfferAcceptanceIn, OfferOut, OfferLetterTemplateAssignmentsIn, OfferLetterTemplateIn, OfferLetterTemplateOut, OfferLetterTemplatePreviewIn, OfferLetterTemplateUpdateIn, OnboardingStateOut, OnboardingSubmitIn, PermissionOut, PersonalStepIn, ProfileUpdateIn, QuoteOut, RepaymentIn, RepaymentOut, RegisterIn, ResetPasswordIn, ReviewDecisionIn, RoleAssignmentIn, RoleIn, RoleOut, StaffCreateIn, StaffCustomerCreateIn, StaffDetailOut, StatementEntryOut, ThemeIn, ThemeOut, UserOut, UserStatusIn
+from .schemas import AdminCustomerDetailOut, AdminCustomerDirectoryOut, AdminCustomerUpdateIn, AdminDashboardTransactionOut, AdminLoanApplicationOut, AdministratorCreateIn, AdministratorListOut, AdministratorStatusIn, AdminPasswordResetIn, ApplicationActionIn, AuditEventOut, ContactSubmissionIn, ContactSubmissionOut, CorrectionRequestIn, CustomerDashboardOut, CustomerDocumentOut, DashboardOut, DepartmentIn, DepartmentOut, DisbursementIn, DraftSaveIn, EmploymentStepIn, FinancialStepIn, ForgotPasswordIn, GuarantorIn, IdentityStepIn, InstallmentOut, InterestAdjustmentIn, InterestAdjustmentOut, KycAssignIn, KycCheckReviewIn, KycDecisionIn, KycDocumentReviewIn, KycInformationRequestIn, KycRequirementIn, KycRequirementOut, KycResubmitIn, KycReverifyIn, LoanApplicantSummaryOut, LoanApplicationAssignmentIn, LoanApplicationCorrectionIn, LoanApplicationDraftIn, LoanApplicationDraftOut, LoanApplicationIn, LoanApplicationOut, LoanApplicationStatusHistoryOut, LoanApplicationStatusIn, LoanCalculatorIn, LoanOut, LoanProductConfigurationIn, LoanProductIn, LoanProductManageIn, LoanProductManageOut, LoanProductOut, LoanProductVersionOut, LoanStatementOut, LoanSummaryReportOut, LoginIn, MeOut, NextOfKinIn, NotificationOut, OfferAcceptanceIn, OfferOut, OfferLetterTemplateAssignmentsIn, OfferLetterTemplateIn, OfferLetterTemplateOut, OfferLetterTemplatePreviewIn, OfferLetterTemplateUpdateIn, OnboardingStateOut, OnboardingSubmitIn, PermissionOut, PersonalStepIn, ProfileUpdateIn, QuoteOut, RepaymentIn, RepaymentOut, RegisterIn, ResetPasswordIn, ReviewDecisionIn, RoleAssignmentIn, RoleIn, RoleOut, StaffCreateIn, StaffCustomerCreateIn, StaffDetailOut, StatementEntryOut, ThemeIn, ThemeOut, UserOut, UserStatusIn
 from .schemas import ApplicationInterestAdjustmentIn, CreditAssessmentAssignmentIn, CreditAssessmentCategoryIn, CreditAssessmentPolicyConfigIn, CreditAssessmentReviewIn, CreditAssessmentRunIn, CreditAssessmentTemplateIn, RecoveryActivityIn, RecoveryPromiseIn, RepaymentAllocationOut, RepaymentDashboardOut, RepaymentDashboardRowOut, RepaymentDetailOut, RepaymentLoanSearchOut, RepaymentRecordIn, RepaymentReversalIn, RepaymentVerificationIn, SettlementRequestIn, SettlementRequestOut, SettlementSummaryOut
 from .security import hash_password, new_reset_token, new_session_values, token_digest, verify_password
 from .credit_assessment import assessment_payload, render_credit_assessment_pdf, run_credit_assessment, seed_credit_reference_data
 
 settings = get_settings()
 failed_logins: dict[str, tuple[int, datetime]] = {}
+password_reset_requests: dict[str, tuple[int, datetime]] = {}
 
 
 def _post_financial_entry(db: Session, **kwargs):
@@ -379,20 +380,129 @@ def ensure_onboarding_progress(db: Session, customer_id: int) -> OnboardingProgr
     return progress
 
 
-def calculate_completion(db: Session, user: User) -> int:
+ONBOARDING_STAGE_LABELS = (
+    "Account creation",
+    "Personal information",
+    "Employment or business information",
+    "Financial information",
+    "Identity and supporting documents",
+    "Next of kin and guarantor",
+    "Review and submission",
+)
+
+
+def _has_value(value: object | None) -> bool:
+    return value is not None and str(value).strip() != ""
+
+
+def onboarding_status_payload(db: Session, user: User) -> dict:
+    """Return the authoritative, customer-facing onboarding/KYC state.
+
+    The seven stages deliberately mirror the existing registration workflow.
+    Stage requirements are based on the saved customer category and records;
+    optional fields and irrelevant employment evidence do not block progress.
+    """
     profile = user.profile
+    account_status = "suspended" if profile and profile.onboarding_status == "suspended" else ("active" if user.is_active else "inactive")
     if not profile:
-        return 0
-    sections = [
-        bool(user.first_name and user.last_name and user.email and user.phone),
-        bool(profile.date_of_birth and profile.address and profile.state and profile.local_government and profile.city),
-        bool(profile.employment_category and profile.employment_status),
-        bool(profile.gross_monthly_salary is not None and profile.net_monthly_salary is not None and profile.bank_name and profile.bank_account_last4),
-        bool(profile.nin_last4 or profile.bvn_lookup_hash or db.scalar(select(CustomerDocument.id).where(CustomerDocument.customer_id == user.id))),
-        bool(db.scalar(select(CustomerNextOfKin.id).where(CustomerNextOfKin.customer_id == user.id))),
-        bool(db.scalar(select(OnboardingSubmission.id).where(OnboardingSubmission.customer_id == user.id))),
-    ]
-    return int(round(sum(sections) / len(sections) * 100))
+        return {
+            "current_step": 1,
+            "completion_percent": 0,
+            "status": "draft",
+            "onboarding_status": "not_started",
+            "completed_steps": [],
+            "incomplete_steps": [{"step": 1, "label": ONBOARDING_STAGE_LABELS[0]}],
+            "next_required_step": 1,
+            "missing_requirements": ["Account profile"],
+            "onboarding_submitted": False,
+            "kyc_status": "not_submitted",
+            "account_status": account_status,
+            "available_actions": ["complete_onboarding"],
+            "correction_note": None,
+            "submitted_at": None,
+        }
+
+    category = (profile.employment_category or "").lower()
+    is_government = category in {"local_government", "state_government", "federal_government"}
+    is_business = category in {"self_employed", "business_owner"}
+    documents = list(db.scalars(select(CustomerDocument).where(CustomerDocument.customer_id == user.id)))
+    document_types = {item.document_type for item in documents if item.status not in {"rejected", "expired"}}
+    required_documents = {"government_id", "proof_of_address"}
+    if is_government:
+        required_documents.update({"staff_id", "payslip"})
+
+    stage_missing: list[list[str]] = [[] for _ in ONBOARDING_STAGE_LABELS]
+    if not all(_has_value(value) for value in (user.first_name, user.last_name, user.email, user.phone, profile.terms_accepted_at, profile.privacy_accepted_at)):
+        stage_missing[0].append("Account details and consent")
+    if not all(_has_value(value) for value in (profile.date_of_birth, profile.gender, profile.nationality, profile.address, profile.state, profile.local_government, profile.city)):
+        stage_missing[1].append("Personal information")
+    employment_values = [profile.employment_category, profile.employment_status]
+    if is_government:
+        employment_values.extend((profile.employer, profile.state_of_employment, profile.local_government_of_employment, profile.department, profile.staff_id, profile.job_designation, profile.employment_date))
+    elif is_business:
+        employment_values.extend((profile.business_name, profile.business_address, profile.business_duration_years, profile.employer))
+    else:
+        employment_values.extend((profile.employer, profile.job_designation, profile.employment_date))
+    if not all(_has_value(value) for value in employment_values):
+        stage_missing[2].append("Employment or business information")
+    if not all(_has_value(value) for value in (profile.gross_monthly_salary, profile.net_monthly_salary, profile.bank_name, profile.bank_account_last4, profile.bank_account_holder_name)):
+        stage_missing[3].append("Income and bank information")
+    if not _has_value(profile.nin_last4) and not _has_value(profile.bvn_lookup_hash):
+        stage_missing[4].append("NIN or BVN")
+    missing_documents = sorted(required_documents - document_types)
+    if missing_documents:
+        stage_missing[4].extend(f"{item.replace('_', ' ').title()} document" for item in missing_documents)
+    if not db.scalar(select(CustomerNextOfKin.id).where(CustomerNextOfKin.customer_id == user.id)):
+        stage_missing[5].append("Next of kin information")
+
+    submission = db.scalar(select(OnboardingSubmission).where(OnboardingSubmission.customer_id == user.id))
+    stage_missing[6] = [] if submission else ["Review and submit onboarding"]
+    completed = [not missing for missing in stage_missing]
+    completed_count = sum(completed)
+    completion_percent = int(round(completed_count / len(ONBOARDING_STAGE_LABELS) * 100))
+    completed_steps = [{"step": index + 1, "label": label} for index, (label, is_done) in enumerate(zip(ONBOARDING_STAGE_LABELS, completed)) if is_done]
+    incomplete_steps = [{"step": index + 1, "label": label} for index, (label, is_done) in enumerate(zip(ONBOARDING_STAGE_LABELS, completed)) if not is_done]
+    next_step = next((item["step"] for item in incomplete_steps), None)
+    missing_requirements = [item for missing in stage_missing for item in missing]
+    review = db.scalar(select(KycReview).where(KycReview.customer_id == user.id))
+    kyc_status = review.status if review else (profile.kyc_status if submission else "not_submitted")
+    if kyc_status == "pending":
+        kyc_status = "pending_review" if submission else "not_submitted"
+    if submission:
+        onboarding_status = "completed" if kyc_status == "verified" else "submitted"
+    elif completed_count == len(ONBOARDING_STAGE_LABELS) - 1:
+        onboarding_status = "ready_to_submit"
+    else:
+        onboarding_status = "in_progress"
+    if kyc_status in {"additional_information", "reverification_required", "rejected"} and submission:
+        available_actions = ["provide_required_information", "review_kyc"]
+    elif submission:
+        available_actions = ["review_kyc"]
+    elif next_step == 7:
+        available_actions = ["review_and_submit"]
+    else:
+        available_actions = ["complete_onboarding"]
+    progress = db.scalar(select(OnboardingProgress).where(OnboardingProgress.customer_id == user.id))
+    return {
+        "current_step": profile.onboarding_stage or (next_step or 1),
+        "completion_percent": completion_percent,
+        "status": "submitted" if submission else "draft",
+        "onboarding_status": onboarding_status,
+        "completed_steps": completed_steps,
+        "incomplete_steps": incomplete_steps,
+        "next_required_step": next_step,
+        "missing_requirements": missing_requirements,
+        "onboarding_submitted": bool(submission),
+        "kyc_status": kyc_status,
+        "account_status": account_status,
+        "available_actions": available_actions,
+        "correction_note": progress.correction_note if progress else None,
+        "submitted_at": submission.submitted_at if submission else None,
+    }
+
+
+def calculate_completion(db: Session, user: User) -> int:
+    return onboarding_status_payload(db, user)["completion_percent"]
 
 
 def ensure_application_assignment_columns() -> None:
@@ -649,6 +759,17 @@ def login_user(payload: LoginIn, response: Response, db: Session, staff_only: bo
     return user_payload(db, user)
 
 
+def allow_password_reset_request(key: str) -> bool:
+    now = datetime.now(timezone.utc)
+    attempts, window_started = password_reset_requests.get(key, (0, now))
+    if (now - window_started).total_seconds() > 900:
+        attempts, window_started = 0, now
+    if attempts >= 3:
+        return False
+    password_reset_requests[key] = (attempts + 1, window_started)
+    return True
+
+
 @app.post("/api/v1/auth/login", response_model=MeOut)
 def login(payload: LoginIn, response: Response, db: Session = Depends(get_db)):
     return login_user(payload, response, db)
@@ -667,7 +788,10 @@ def csrf_token(response: Response, auth=Depends(current_session)):
 
 
 @app.post("/api/v1/auth/forgot-password", status_code=202)
-def forgot_password(payload: ForgotPasswordIn, db: Session = Depends(get_db)):
+def forgot_password(payload: ForgotPasswordIn, request: Request, db: Session = Depends(get_db)):
+    request_host = request.client.host if request.client else "unknown"
+    if not allow_password_reset_request(f"{request_host}:{payload.email.lower()}"):
+        return {"message": "If an account matches, password recovery instructions will be sent."}
     user = db.scalar(select(User).where(User.email == payload.email.lower(), User.is_active.is_(True)))
     if user:
         token, expires = new_reset_token()
@@ -720,7 +844,8 @@ def customer_me(user: User = Depends(current_user), db: Session = Depends(get_db
 def customer_dashboard(user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_customer(user)
     progress = ensure_onboarding_progress(db, user.id)
-    progress.completion_percent = calculate_completion(db, user)
+    onboarding = onboarding_status_payload(db, user)
+    progress.completion_percent = onboarding["completion_percent"]
     applications = list(
         db.scalars(
             select(LoanApplication)
@@ -780,13 +905,7 @@ def customer_dashboard(user: User = Depends(current_user), db: Session = Depends
 
     return {
         "user": user,
-        "onboarding": {
-            "current_step": progress.current_step,
-            "completion_percent": progress.completion_percent,
-            "status": progress.status,
-            "correction_note": progress.correction_note,
-            "submitted_at": progress.submitted_at,
-        },
+        "onboarding": onboarding,
         "applications": applications,
         "account_balance": None,
         "total_savings": Decimal("0"),
@@ -826,7 +945,8 @@ def mark_customer_notification_read(notification_id: int, auth=Depends(require_c
 def onboarding_state(db: Session, user: User) -> dict:
     require_customer(user)
     progress = ensure_onboarding_progress(db, user.id)
-    progress.completion_percent = calculate_completion(db, user)
+    onboarding = onboarding_status_payload(db, user)
+    progress.completion_percent = onboarding["completion_percent"]
     db.commit()
     documents = [CustomerDocumentOut.model_validate(item).model_dump(mode="json") for item in db.scalars(select(CustomerDocument).where(CustomerDocument.customer_id == user.id).order_by(CustomerDocument.created_at.desc()))]
     kin = db.scalar(select(CustomerNextOfKin).where(CustomerNextOfKin.customer_id == user.id))
@@ -834,7 +954,7 @@ def onboarding_state(db: Session, user: User) -> dict:
     submission = db.scalar(select(OnboardingSubmission).where(OnboardingSubmission.customer_id == user.id))
     return {
         "user": MeOut.model_validate(user).model_dump(mode="json"),
-        "progress": progress,
+        "progress": onboarding,
         "documents": documents,
         "next_of_kin": {"full_name": kin.full_name, "relationship": kin.relationship, "phone": kin.phone, "alternative_phone": kin.alternative_phone, "email": kin.email, "address": kin.address, "occupation": kin.occupation} if kin else None,
         "guarantors": [{"id": item.id, "full_name": item.full_name, "relationship": item.relationship, "phone": item.phone, "email": item.email, "address": item.address, "occupation": item.occupation, "employer_or_business": item.employer_or_business, "consent_accepted": item.consent_accepted, "verification_status": item.verification_status} for item in guarantors],
@@ -860,19 +980,21 @@ def get_customer_onboarding(user: User = Depends(current_user), db: Session = De
 def get_customer_onboarding_progress(user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_customer(user)
     progress = ensure_onboarding_progress(db, user.id)
-    progress.completion_percent = calculate_completion(db, user)
+    onboarding = onboarding_status_payload(db, user)
+    progress.completion_percent = onboarding["completion_percent"]
     db.commit()
-    return {"current_step": progress.current_step, "completion_percent": progress.completion_percent, "status": progress.status, "correction_note": progress.correction_note, "submitted_at": progress.submitted_at}
+    return onboarding
 
 
 @app.get("/api/v1/customer/onboarding/requirements")
 def get_customer_onboarding_requirements(user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_customer(user)
+    onboarding = onboarding_status_payload(db, user)
     category = user.profile.employment_category if user.profile else None
     required_documents = ["government_id", "proof_of_address"]
     if category in {"local_government", "state_government", "federal_government"}:
         required_documents.extend(["staff_id", "payslip"])
-    return {"required_documents": required_documents, "optional_documents": ["employment_letter", "passport_photo", "other"], "kyc_status": user.profile.kyc_status if user.profile else "pending"}
+    return {"required_documents": required_documents, "optional_documents": ["employment_letter", "passport_photo", "other"], "kyc_status": onboarding["kyc_status"], "onboarding_status": onboarding["onboarding_status"], "missing_requirements": onboarding["missing_requirements"]}
 
 
 @app.patch("/api/v1/customer/onboarding/draft")
@@ -1073,13 +1195,14 @@ def submit_onboarding(payload: OnboardingSubmitIn, auth=Depends(require_csrf), d
     progress = ensure_onboarding_progress(db, user.id)
     if db.scalar(select(OnboardingSubmission.id).where(OnboardingSubmission.customer_id == user.id)):
         raise HTTPException(status_code=409, detail="This registration has already been submitted")
-    required = [profile.date_of_birth, profile.address, profile.state, profile.local_government, profile.city, profile.employment_category, profile.employment_status, profile.gross_monthly_salary, profile.net_monthly_salary, profile.bank_name, profile.bank_account_last4, profile.nin_last4 or profile.bvn_lookup_hash]
-    if any(value in (None, "") for value in required) or not db.scalar(select(CustomerNextOfKin.id).where(CustomerNextOfKin.customer_id == user.id)):
-        raise HTTPException(status_code=422, detail="Complete all mandatory onboarding sections before submitting")
+    onboarding = onboarding_status_payload(db, user)
+    blocking_steps = [item["label"] for item in onboarding["incomplete_steps"] if item["step"] <= 6]
+    if blocking_steps:
+        raise HTTPException(status_code=422, detail=f"Complete all mandatory onboarding sections before submitting: {', '.join(blocking_steps)}")
     required_documents = {"government_id", "proof_of_address"}
     if profile.employment_category in {"local_government", "state_government", "federal_government"}:
         required_documents.update({"staff_id", "payslip"})
-    existing_types = {item.document_type for item in db.scalars(select(CustomerDocument).where(CustomerDocument.customer_id == user.id))}
+    existing_types = {item.document_type for item in db.scalars(select(CustomerDocument).where(CustomerDocument.customer_id == user.id)) if item.status not in {"rejected", "expired"}}
     if not required_documents.issubset(existing_types):
         missing = ", ".join(sorted(required_documents - existing_types))
         raise HTTPException(status_code=422, detail=f"Upload the required onboarding documents: {missing}")
@@ -1108,7 +1231,8 @@ def customer_kyc_status(user: User = Depends(current_user), db: Session = Depend
     require_customer(user)
     review = db.scalar(select(KycReview).where(KycReview.customer_id == user.id))
     if not review:
-        return {"status": user.profile.kyc_status if user.profile else "pending", "review": None, "message": "Your KYC review will appear after onboarding is submitted."}
+        onboarding = onboarding_status_payload(db, user)
+        return {"status": onboarding["kyc_status"], "onboarding": onboarding, "review": None, "message": "Your KYC review will appear after onboarding is submitted."}
     payload = _kyc_customer_payload(db, user)
     db.commit()
     return payload
@@ -1378,6 +1502,149 @@ def role_payload(db: Session, role: Role) -> dict:
     return {"id": role.id, "code": role.code, "name": role.name, "description": role.description, "permission_ids": permission_ids, "is_active": role.is_active, "is_system": role.is_system, "created_at": role.created_at}
 
 
+def administrator_detail_payload(db: Session, user: User) -> dict:
+    profile = db.scalar(select(StaffProfile).where(StaffProfile.user_id == user.id))
+    assignments = list(db.scalars(select(UserRole).where(UserRole.user_id == user.id)))
+    roles = [db.get(Role, assignment.role_id) for assignment in assignments]
+    return {"user": user_payload(db, user), "profile": profile, "roles": [role_payload(db, role) for role in roles if role]}
+
+
+def require_administrator_management(actor: User) -> None:
+    if actor.role not in {"super_admin", "administrator"}:
+        raise HTTPException(status_code=403, detail="Insufficient administrator-management permission")
+
+
+@app.get("/api/v1/admin/administrators", response_model=AdministratorListOut)
+def list_administrators(
+    q: str = "",
+    role: str = "",
+    branch: str = "",
+    status_filter: str = "all",
+    skip: int = 0,
+    limit: int = 25,
+    _: User = Depends(require_permissions("staff.view")),
+    db: Session = Depends(get_db),
+):
+    skip = max(skip, 0)
+    limit = min(max(limit, 1), 100)
+    query = select(User).where(User.role != "customer").order_by(User.created_at.desc())
+    users = list(db.scalars(query))
+    search = q.strip().casefold()
+    filtered: list[User] = []
+    for item in users:
+        profile = db.scalar(select(StaffProfile).where(StaffProfile.user_id == item.id))
+        assignments = list(db.scalars(select(UserRole).where(UserRole.user_id == item.id)))
+        role_codes = {role_item.code for assignment in assignments if (role_item := db.get(Role, assignment.role_id))}
+        if item.role:
+            role_codes.add(item.role)
+        haystack = f"{item.first_name} {item.last_name} {item.email} {item.phone or ''}".casefold()
+        if search and search not in haystack:
+            continue
+        if role and role not in role_codes:
+            continue
+        if branch and (not profile or (profile.branch or "").casefold() != branch.casefold()):
+            continue
+        profile_status = (profile.employment_status if profile else "active").casefold()
+        if status_filter == "active" and not item.is_active:
+            continue
+        if status_filter == "inactive" and item.is_active:
+            continue
+        if status_filter == "suspended" and profile_status != "suspended":
+            continue
+        filtered.append(item)
+    total = len(filtered)
+    active = sum(1 for item in users if item.is_active)
+    inactive = sum(1 for item in users if not item.is_active)
+    suspended = sum(1 for item in users if (db.scalar(select(StaffProfile.employment_status).where(StaffProfile.user_id == item.id)) or "").casefold() == "suspended")
+    return {"items": [administrator_detail_payload(db, item) for item in filtered[skip:skip + limit]], "total": total, "stats": {"total": len(users), "active": active, "inactive": inactive, "suspended": suspended}}
+
+
+@app.post("/api/v1/admin/administrators", response_model=StaffDetailOut, status_code=201)
+def create_administrator(payload: AdministratorCreateIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, actor = auth
+    if not has_permission(db, actor, "staff.create"):
+        raise HTTPException(status_code=403, detail="Insufficient administrator-management permission")
+    parts = payload.full_name.strip().split()
+    if len(parts) < 2:
+        raise HTTPException(status_code=422, detail="Enter the administrator's full name")
+    if db.scalar(select(User).where(User.email == payload.email)):
+        raise HTTPException(status_code=409, detail="An account with this email already exists")
+    selected_roles: list[Role] = []
+    for role_id in set(payload.role_ids):
+        role = db.get(Role, role_id)
+        if not role or not role.is_active:
+            raise HTTPException(status_code=404, detail="One or more selected roles were not found")
+        if role.code == "super_admin" and actor.role != "super_admin":
+            raise HTTPException(status_code=403, detail="Only a Super Administrator can assign that role")
+        selected_roles.append(role)
+    first_name, last_name = parts[0], " ".join(parts[1:])
+    primary_role = selected_roles[0].code if selected_roles else "staff"
+    staff = User(email=payload.email, password_hash=hash_password(payload.password), first_name=first_name, last_name=last_name, phone=normalize_phone(payload.phone), role=primary_role, must_change_password=True)
+    db.add(staff)
+    db.flush()
+    db.add(StaffProfile(user_id=staff.id, staff_reference=f"ATB-STF-{secrets.randbelow(1_000_000):06d}", branch=payload.branch.strip() if payload.branch else None, employment_status="active"))
+    for role in selected_roles:
+        db.add(UserRole(user_id=staff.id, role_id=role.id, assigned_by_id=actor.id))
+    audit(db, actor.id, "administrator.created", "user", str(staff.id), f"roles={[role.code for role in selected_roles]}; password_delivery=not_configured")
+    db.commit()
+    db.refresh(staff)
+    return administrator_detail_payload(db, staff)
+
+
+@app.post("/api/v1/admin/administrators/{user_id}/reset-password", response_model=UserOut)
+def reset_administrator_password(user_id: int, payload: AdminPasswordResetIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, actor = auth
+    if not has_permission(db, actor, "staff.edit"):
+        raise HTTPException(status_code=403, detail="Insufficient administrator-management permission")
+    target = db.get(User, user_id)
+    if not target or target.role == "customer":
+        raise HTTPException(status_code=404, detail="Administrator account not found")
+    target.password_hash = hash_password(payload.password)
+    target.must_change_password = True
+    for session in db.scalars(select(SessionRecord).where(SessionRecord.user_id == target.id, SessionRecord.revoked_at.is_(None))):
+        session.revoked_at = datetime.now(timezone.utc)
+    audit(db, actor.id, "administrator.password_reset", "user", str(target.id), "Existing sessions revoked")
+    db.commit()
+    db.refresh(target)
+    return user_payload(db, target)
+
+
+@app.patch("/api/v1/admin/administrators/{user_id}/status", response_model=UserOut)
+def update_administrator_status(user_id: int, payload: AdministratorStatusIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, actor = auth
+    if not has_permission(db, actor, "staff.edit"):
+        raise HTTPException(status_code=403, detail="Insufficient permission to change administrator status")
+    target = db.get(User, user_id)
+    if not target or target.role == "customer":
+        raise HTTPException(status_code=404, detail="Administrator account not found")
+    is_active = payload.status == "active"
+    if target.id == actor.id and not is_active:
+        raise HTTPException(status_code=409, detail="You cannot disable your own account")
+    if target.role == "super_admin" and not is_active:
+        active_super_admins = db.scalar(select(func.count(User.id)).where(User.role == "super_admin", User.is_active.is_(True))) or 0
+        if active_super_admins <= 1:
+            raise HTTPException(status_code=409, detail="The last active Super Administrator cannot be disabled")
+    profile = db.scalar(select(StaffProfile).where(StaffProfile.user_id == target.id))
+    if profile:
+        profile.employment_status = payload.status
+    target.is_active = is_active
+    if not is_active:
+        for session in db.scalars(select(SessionRecord).where(SessionRecord.user_id == target.id, SessionRecord.revoked_at.is_(None))):
+            session.revoked_at = datetime.now(timezone.utc)
+    audit(db, actor.id, f"administrator.{payload.status}", "user", str(target.id), payload.reason)
+    db.commit()
+    db.refresh(target)
+    return user_payload(db, target)
+
+
+@app.get("/api/v1/admin/administrators/{user_id}/activity", response_model=list[AuditEventOut])
+def administrator_activity(user_id: int, _: User = Depends(require_permissions("staff.view")), db: Session = Depends(get_db)):
+    target = db.get(User, user_id)
+    if not target or target.role == "customer":
+        raise HTTPException(status_code=404, detail="Administrator account not found")
+    return list(db.scalars(select(AuditEvent).where(AuditEvent.entity_type == "user", AuditEvent.entity_id == str(user_id)).order_by(AuditEvent.created_at.desc()).limit(200)))
+
+
 @app.get("/api/v1/admin/staff", response_model=list[StaffDetailOut])
 def list_staff(user: User = Depends(require_roles("super_admin", "administrator", "management")), db: Session = Depends(get_db)):
     staff = list(db.scalars(select(User).where(User.role != "customer").order_by(User.created_at.desc())))
@@ -1393,7 +1660,8 @@ def list_staff(user: User = Depends(require_roles("super_admin", "administrator"
 @app.patch("/api/v1/admin/staff/{staff_id}/roles", response_model=StaffDetailOut)
 def assign_staff_roles(staff_id: int, payload: RoleAssignmentIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, actor = auth
-    require_roles("super_admin", "administrator")(actor)
+    if not has_permission(db, actor, "staff.roles.assign"):
+        raise HTTPException(status_code=403, detail="Insufficient permission to assign staff roles")
     target = db.get(User, staff_id)
     if not target or target.role == "customer":
         raise HTTPException(status_code=404, detail="Staff account not found")
@@ -1446,12 +1714,12 @@ def update_department(department_id: int, payload: DepartmentIn, auth=Depends(re
 
 
 @app.get("/api/v1/admin/permissions", response_model=list[PermissionOut])
-def list_permissions(user: User = Depends(require_roles("super_admin", "administrator")), db: Session = Depends(get_db)):
+def list_permissions(user: User = Depends(require_permissions("roles.manage")), db: Session = Depends(get_db)):
     return list(db.scalars(select(Permission).order_by(Permission.module, Permission.name)))
 
 
 @app.get("/api/v1/admin/roles", response_model=list[RoleOut])
-def list_roles(user: User = Depends(require_roles("super_admin", "administrator")), db: Session = Depends(get_db)):
+def list_roles(user: User = Depends(require_permissions("roles.manage")), db: Session = Depends(get_db)):
     return [role_payload(db, role) for role in db.scalars(select(Role).order_by(Role.name))]
 
 
@@ -1501,16 +1769,31 @@ def update_user_status(user_id: int, payload: UserStatusIn, auth=Depends(require
         raise HTTPException(status_code=404, detail="Staff account not found")
     if target.id == actor.id and not payload.is_active:
         raise HTTPException(status_code=409, detail="You cannot deactivate your own account")
+    if target.role == "super_admin" and not payload.is_active:
+        active_super_admins = db.scalar(select(func.count(User.id)).where(User.role == "super_admin", User.is_active.is_(True))) or 0
+        if active_super_admins <= 1:
+            raise HTTPException(status_code=409, detail="The last active Super Administrator cannot be deactivated")
     target.is_active = payload.is_active
-    audit(db, actor.id, "staff.status_changed", "user", str(target.id), f"active={payload.is_active}; {payload.reason}")
+    if not payload.is_active:
+        for session in db.scalars(select(SessionRecord).where(SessionRecord.user_id == target.id, SessionRecord.revoked_at.is_(None))):
+            session.revoked_at = datetime.now(timezone.utc)
+    action = "administrator.activated" if payload.is_active else "administrator.deactivated"
+    audit(db, actor.id, action, "user", str(target.id), f"active={payload.is_active}; {payload.reason}")
     db.commit()
     db.refresh(target)
     return target
 
 
-@app.get("/api/v1/admin/customers", response_model=list[MeOut])
+@app.get("/api/v1/admin/customers", response_model=list[AdminCustomerDirectoryOut])
 def admin_customers(_: User = Depends(require_roles("super_admin", "administrator", "compliance_officer", "loan_officer", "credit_officer", "approving_officer", "management")), db: Session = Depends(get_db)):
-    return list(db.scalars(select(User).where(User.role == "customer").order_by(User.created_at.desc())))
+    customers = list(db.scalars(select(User).where(User.role == "customer").order_by(User.created_at.desc())))
+    return [
+        {
+            **MeOut.model_validate(customer).model_dump(),
+            "onboarding": onboarding_status_payload(db, customer),
+        }
+        for customer in customers
+    ]
 
 
 DEFAULT_KYC_CHECKS = (
@@ -1644,6 +1927,8 @@ def _kyc_queue_payloads(db: Session, customers: list[User]) -> list[dict]:
     customer_ids = [customer.id for customer in customers]
     reviews = list(db.scalars(select(KycReview).where(KycReview.customer_id.in_(customer_ids))))
     reviews_by_customer = {review.customer_id: review for review in reviews}
+    submissions = list(db.scalars(select(OnboardingSubmission).where(OnboardingSubmission.customer_id.in_(customer_ids))))
+    submissions_by_customer = {submission.customer_id: submission for submission in submissions}
     review_ids = [review.id for review in reviews]
     checks_by_review: dict[int, list[KycReviewCheck]] = {}
     if review_ids:
@@ -1658,6 +1943,9 @@ def _kyc_queue_payloads(db: Session, customers: list[User]) -> list[dict]:
     for customer in customers:
         profile = customer.profile
         review = reviews_by_customer.get(customer.id)
+        submission = submissions_by_customer.get(customer.id)
+        profile_status = (profile.kyc_status if profile else None) or "not_submitted"
+        terminal_profile_statuses = {"verified", "rejected", "additional_information", "reverification_required", "under_review"}
         checks = checks_by_review.get(review.id, []) if review else []
         documents = documents_by_customer.get(customer.id, [])
         required_checks = [check for check in checks if check.mandatory] or [None] * len(DEFAULT_KYC_CHECKS)
@@ -1668,9 +1956,12 @@ def _kyc_queue_payloads(db: Session, customers: list[User]) -> list[dict]:
             "customer": {"id": customer.id, "name": " ".join(part for part in [customer.first_name, profile.other_names if profile else None, customer.last_name] if part).strip(), "email": customer.email, "phone": customer.phone, "reference": profile.customer_reference if profile else None},
             "category": profile.employment_category if profile else None,
             "branch": profile.branch if profile else None,
-            "status": (review.status if review else (profile.kyc_status if profile else "pending")) or "pending",
+            # Account-only records remain searchable for administration, but
+            # use an explicit non-KYC status and can never be counted as
+            # pending review without a submission or review record.
+            "status": (review.status if review else (profile_status if submission or profile_status in terminal_profile_statuses else "not_submitted")) or "not_submitted",
             "assigned_reviewer": ({"id": assigned.id, "name": f"{assigned.first_name} {assigned.last_name}".strip(), "email": assigned.email, "role": assigned.role} if assigned else None),
-            "submitted_at": review.submitted_at if review else customer.created_at,
+            "submitted_at": review.submitted_at if review else (submission.submitted_at if submission else customer.created_at),
             "reviewed_at": review.reviewed_at if review else None,
             "requested_information": review.requested_information if review else None,
             "progress": {"completed": completed, "required": len(required_checks), "percent": int((completed / len(required_checks)) * 100) if required_checks else 0},
@@ -1725,10 +2016,24 @@ def admin_kyc_summary(branch: str = "all", actor: User = Depends(require_permiss
         select(status_expression, func.count(User.id))
         .select_from(User)
         .outerjoin(KycReview, KycReview.customer_id == User.id)
+        .outerjoin(OnboardingSubmission, OnboardingSubmission.customer_id == User.id)
         .outerjoin(CustomerProfile, CustomerProfile.user_id == User.id)
-        .where(User.role == "customer")
+        .where(
+            User.role == "customer",
+            or_(KycReview.id.is_not(None), OnboardingSubmission.id.is_not(None), CustomerProfile.kyc_status.in_(("verified", "rejected", "additional_information", "reverification_required", "under_review"))),
+        )
     )
-    total_query = select(func.count(User.id)).where(User.role == "customer")
+    total_query = (
+        select(func.count(User.id))
+        .select_from(User)
+        .outerjoin(KycReview, KycReview.customer_id == User.id)
+        .outerjoin(OnboardingSubmission, OnboardingSubmission.customer_id == User.id)
+        .outerjoin(CustomerProfile, CustomerProfile.user_id == User.id)
+        .where(
+            User.role == "customer",
+            or_(KycReview.id.is_not(None), OnboardingSubmission.id.is_not(None), CustomerProfile.kyc_status.in_(("verified", "rejected", "additional_information", "reverification_required", "under_review"))),
+        )
+    )
     if effective_branch:
         status_query = status_query.where(CustomerProfile.branch == effective_branch)
         total_query = total_query.join(CustomerProfile, CustomerProfile.user_id == User.id).where(CustomerProfile.branch == effective_branch)
@@ -2059,8 +2364,8 @@ def admin_customer_detail(db: Session, customer: User) -> dict:
             "active_loans": active_loans,
             "outstanding_balance": dependencies["outstanding_balance"],
             "total_repaid": total_repaid,
-            "profile_completion": state["progress"].completion_percent,
-            "kyc_status": customer.profile.kyc_status if customer.profile else "pending",
+                "profile_completion": state["progress"]["completion_percent"],
+            "kyc_status": state["progress"]["kyc_status"],
         },
         "deletion_eligibility": dependencies,
     }
@@ -5730,9 +6035,11 @@ def dashboard(_: User = Depends(require_roles("super_admin", "administrator", "m
             select(func.count(User.id))
             .select_from(User)
             .outerjoin(KycReview, KycReview.customer_id == User.id)
+            .outerjoin(OnboardingSubmission, OnboardingSubmission.customer_id == User.id)
             .outerjoin(CustomerProfile, CustomerProfile.user_id == User.id)
             .where(
                 User.role == "customer",
+                or_(KycReview.id.is_not(None), OnboardingSubmission.id.is_not(None), CustomerProfile.kyc_status.in_(("verified", "rejected", "additional_information", "reverification_required", "under_review"))),
                 func.coalesce(KycReview.status, CustomerProfile.kyc_status, "pending") == "pending",
             )
         ) or 0,
