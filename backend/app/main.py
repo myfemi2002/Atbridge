@@ -32,6 +32,9 @@ from .schemas import AdminCustomerDetailOut, AdminCustomerDirectoryOut, AdminCus
 from .schemas import ApplicationInterestAdjustmentIn, CreditAssessmentAssignmentIn, CreditAssessmentCategoryIn, CreditAssessmentPolicyConfigIn, CreditAssessmentReviewIn, CreditAssessmentRunIn, CreditAssessmentTemplateIn, RecoveryActivityIn, RecoveryPromiseIn, RepaymentAllocationOut, RepaymentDashboardOut, RepaymentDashboardRowOut, RepaymentDetailOut, RepaymentLoanSearchOut, RepaymentRecordIn, RepaymentReversalIn, RepaymentVerificationIn, SettlementRequestIn, SettlementRequestOut, SettlementSummaryOut
 from .security import hash_password, new_reset_token, new_session_values, token_digest, verify_password
 from .credit_assessment import assessment_payload, render_credit_assessment_pdf, run_credit_assessment, seed_credit_reference_data
+from .models import Module, ModuleDependency, ModuleHistory
+from .module_management import availability, ensure_module_enabled, module_snapshot, seed_modules, update_module
+from .schemas import ModuleAvailabilityOut, ModuleBulkUpdateIn, ModuleHistoryOut, ModuleOut, ModuleUpdateIn
 
 settings = get_settings()
 failed_logins: dict[str, tuple[int, datetime]] = {}
@@ -72,6 +75,8 @@ def seed_reference_data() -> None:
 
 
 PERMISSION_SEED = (
+    ("modules.manage", "Manage module availability", "administration"),
+    ("audit.view", "View security and audit history", "administration"),
     ("customers.view", "View customers", "customers"),
     ("customers.create", "Create customers", "customers"),
     ("customers.edit", "Edit customers", "customers"),
@@ -561,6 +566,11 @@ async def lifespan(_: FastAPI):
         seed_access_control()
         db = SessionLocal()
         try:
+            seed_modules(db)
+        finally:
+            db.close()
+        db = SessionLocal()
+        try:
             seed_credit_reference_data(db)
             db.commit()
         finally:
@@ -843,6 +853,7 @@ def customer_me(user: User = Depends(current_user), db: Session = Depends(get_db
 @app.get("/api/v1/customers/me/dashboard", response_model=CustomerDashboardOut)
 def customer_dashboard(user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_customer(user)
+    ensure_module_enabled(db, user, "customer-accounts", "customer")
     progress = ensure_onboarding_progress(db, user.id)
     onboarding = onboarding_status_payload(db, user)
     progress.completion_percent = onboarding["completion_percent"]
@@ -1977,6 +1988,7 @@ def _kyc_requirement_payload(requirement: KycRequirement) -> dict:
 
 @app.get("/api/v1/admin/kyc")
 def admin_kyc_queue(q: str = "", status_filter: str = "all", category: str = "all", branch: str = "all", reviewer_id: int | None = None, date_from: str | None = None, date_to: str | None = None, missing_documents: bool = False, verification_method: str = "all", skip: int = 0, limit: int = 25, actor: User = Depends(require_permissions("kyc.queue.view", "customers.verification.review", any_permission=True)), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, actor, "kyc", "admin")
     limit = max(1, min(limit, 100)); skip = max(0, skip)
     query = select(User).where(User.role == "customer")
     staff_branch = _kyc_staff_branch(db, actor)
@@ -2638,6 +2650,7 @@ def apply_product_configuration(configuration: LoanProductConfiguration, payload
 
 @app.get("/api/v1/admin/loan-products/manage", response_model=list[LoanProductManageOut])
 def admin_managed_products(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "loan-products", "admin")
     ensure_permission(db, user, "loan_products.view", "applications.view", "loan_approvals.view", any_permission=True)
     return [managed_product_payload(db, product) for product in db.scalars(select(LoanProduct).order_by(LoanProduct.name))]
 
@@ -3184,6 +3197,7 @@ def create_application(payload: LoanApplicationIn, auth=Depends(require_csrf), d
     _, user = auth
     if user.role != "customer":
         raise HTTPException(status_code=403, detail="Customer account required")
+    ensure_module_enabled(db, user, "loan-applications", "customer")
     product = customer_available_product(db, payload.product_id)
     if not product:
         raise HTTPException(status_code=404, detail="Loan product unavailable")
@@ -3361,6 +3375,7 @@ def draft_response(draft: LoanApplicationDraft) -> LoanApplicationDraftOut:
 def customer_application_drafts(user: User = Depends(current_user), db: Session = Depends(get_db)):
     if user.role != "customer":
         raise HTTPException(status_code=403, detail="Customer account required")
+    ensure_module_enabled(db, user, "loan-applications", "customer")
     return [draft_response(draft) for draft in db.scalars(select(LoanApplicationDraft).where(LoanApplicationDraft.customer_id == user.id, LoanApplicationDraft.status == "draft").order_by(LoanApplicationDraft.updated_at.desc()))]
 
 
@@ -3450,11 +3465,13 @@ def list_applications(user: User = Depends(current_user), db: Session = Depends(
 def customer_applications(user: User = Depends(current_user), db: Session = Depends(get_db)):
     if user.role != "customer":
         raise HTTPException(status_code=403, detail="Customer account required")
+    ensure_module_enabled(db, user, "loan-applications", "customer")
     return list(db.scalars(select(LoanApplication).where(LoanApplication.applicant_id == user.id).order_by(LoanApplication.created_at.desc())))
 
 
 @app.get("/api/v1/admin/loan-applications", response_model=list[AdminLoanApplicationOut])
 def admin_applications(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "loan-applications", "admin")
     ensure_permission(db, user, "applications.view")
     applications = list(db.scalars(select(LoanApplication).order_by(LoanApplication.created_at.desc())))
     return admin_application_payloads(db, applications)
@@ -3462,6 +3479,7 @@ def admin_applications(user: User = Depends(current_user), db: Session = Depends
 
 @app.get("/api/v1/admin/loan-approvals", response_model=list[AdminLoanApplicationOut])
 def admin_loan_approvals(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ensure_module_enabled(db, user, "loan-approvals", "admin")
     ensure_permission(db, user, "loan_approvals.view")
     applications = list(db.scalars(select(LoanApplication).where(LoanApplication.status.in_(APPROVAL_QUEUE_STATUSES)).order_by(LoanApplication.updated_at.desc())))
     return admin_application_payloads(db, applications)
@@ -5920,6 +5938,85 @@ def apply_interest_adjustment(adjustment_id: int, auth=Depends(require_csrf), db
     db.commit()
     db.refresh(adjustment)
     return adjustment
+
+
+@app.get("/api/v1/admin/modules", response_model=list[ModuleOut])
+def admin_modules(_: User = Depends(require_roles("super_admin")), db: Session = Depends(get_db)):
+    return list(db.scalars(select(Module).order_by(Module.display_order, Module.module_name)))
+
+
+@app.post("/api/v1/admin/modules/bulk-update", response_model=list[ModuleOut])
+def admin_modules_bulk_update(payload: ModuleBulkUpdateIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, user = auth
+    require_roles("super_admin")(user)
+    modules = list(db.scalars(select(Module).where(Module.id.in_(payload.module_ids)).with_for_update()))
+    if len(modules) != len(set(payload.module_ids)):
+        raise HTTPException(status_code=404, detail="One or more modules were not found")
+    try:
+        for module in modules:
+            update_module(db, module, user, {"operational_status": payload.operational_status}, payload.reason)
+        db.commit()
+        return modules
+    except HTTPException:
+        db.rollback()
+        raise
+
+
+@app.get("/api/v1/admin/modules/{module_id}", response_model=ModuleOut)
+def admin_module_detail(module_id: int, _: User = Depends(require_roles("super_admin")), db: Session = Depends(get_db)):
+    module = db.get(Module, module_id)
+    if not module:
+        raise HTTPException(status_code=404, detail="Module not found")
+    return module
+
+
+@app.patch("/api/v1/admin/modules/{module_id}", response_model=ModuleOut)
+def admin_module_update(module_id: int, payload: ModuleUpdateIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, user = auth
+    require_roles("super_admin")(user)
+    module = db.get(Module, module_id)
+    if not module:
+        raise HTTPException(status_code=404, detail="Module not found")
+    try:
+        update_module(db, module, user, payload.model_dump(exclude_none=True), payload.reason)
+        db.commit()
+        db.refresh(module)
+        return module
+    except HTTPException:
+        db.rollback()
+        raise
+
+
+@app.get("/api/v1/admin/modules/{module_id}/dependencies")
+def admin_module_dependencies(module_id: int, _: User = Depends(require_roles("super_admin")), db: Session = Depends(get_db)):
+    module = db.get(Module, module_id)
+    if not module:
+        raise HTTPException(status_code=404, detail="Module not found")
+    dependencies = list(db.scalars(select(ModuleDependency).where(ModuleDependency.module_id == module_id)))
+    dependency_ids = [item.dependency_module_id for item in dependencies]
+    return [{"module_id": item.id, "module_key": item.module_key, "module_name": item.module_name, "dependency_type": next(dep.dependency_type for dep in dependencies if dep.dependency_module_id == item.id)} for item in db.scalars(select(Module).where(Module.id.in_(dependency_ids))).all()]
+
+
+@app.get("/api/v1/admin/modules/{module_id}/history", response_model=list[ModuleHistoryOut])
+def admin_module_history(module_id: int, _: User = Depends(require_roles("super_admin")), db: Session = Depends(get_db)):
+    if not db.get(Module, module_id):
+        raise HTTPException(status_code=404, detail="Module not found")
+    return list(db.scalars(select(ModuleHistory).where(ModuleHistory.module_id == module_id).order_by(ModuleHistory.created_at.desc()).limit(100)))
+
+
+@app.get("/api/v1/modules/availability", response_model=list[ModuleAvailabilityOut])
+def module_availability(portal: str = "customer", user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if portal not in {"admin", "customer"}:
+        raise HTTPException(status_code=422, detail="Portal must be admin or customer")
+    modules = list(db.scalars(select(Module).order_by(Module.display_order, Module.module_name)))
+    result = []
+    for module in modules:
+        supports_portal = module.supports_admin_portal if portal == "admin" else module.supports_customer_portal
+        if not supports_portal:
+            continue
+        available, reason = availability(db, module, user, portal)
+        result.append(ModuleAvailabilityOut(module_key=module.module_key, module_name=module.module_name, portal=portal, available=available, reason=reason, operational_status=module.operational_status, implementation_status=module.implementation_status, admin_route=module.admin_route, customer_route=module.customer_route, parent_module_id=module.parent_module_id))
+    return result
 
 
 @app.get("/api/v1/admin/audit-events", response_model=list[AuditEventOut])

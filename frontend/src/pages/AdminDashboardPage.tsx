@@ -24,6 +24,7 @@ import { AdminStaffManagementPage } from './AdminStaffManagementPage';
 import { AdminAdministrationPage } from './AdminAdministrationPage';
 import { AdminKycPage, AdminKycQueueState, DEFAULT_ADMIN_KYC_QUEUE_STATE } from './AdminKycPage';
 import { AdminAccountingPage } from './AdminAccountingPage';
+import { AdminModuleManagementPage } from './AdminModuleManagementPage';
 import { Pagination } from '../components/Pagination';
 import { canAccess, isSuperAdmin } from '../lib/authorization';
 
@@ -74,6 +75,7 @@ export const AdminDashboardPage: React.FC = () => {
     fundAccount,
     pushToast,
     resetDemoData,
+    moduleAvailable,
   } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -394,6 +396,7 @@ export const AdminDashboardPage: React.FC = () => {
     administrators: ['staff.view'],
     'administrator-create': ['staff.create'],
     'roles-permissions': ['roles.manage'],
+    'module-management': ['modules.manage'],
   };
   const sectionPermissions = requiredPermissions[adminSection] ?? [];
   const sectionAllowed = !permissionsReady || Boolean(
@@ -404,6 +407,44 @@ export const AdminDashboardPage: React.FC = () => {
     pushToast('You do not have permission to access this admin module.', 'warning');
     setAdminSection('dashboard');
   }, [adminCustomerId, permissionsReady, pushToast, sectionAllowed, setAdminSection, staffUser]);
+  useEffect(() => {
+    const moduleBySection: Partial<Record<AdminSection, string>> = {
+      customers: 'customers',
+      kyc: 'kyc',
+      transactions: 'transactions',
+      teller: 'teller-operations',
+      'savings-thrift': 'savings-thrift',
+      loans: 'loan-management',
+      'loan-products': 'loan-products',
+      'loan-product-create': 'loan-products',
+      'loan-product-detail': 'loan-products',
+      'loan-product-edit': 'loan-products',
+      'loan-applications': 'loan-applications',
+      'loan-application-detail': 'loan-applications',
+      'loan-approvals': 'loan-approvals',
+      'credit-assessment': 'credit-assessment',
+      'offer-letters': 'offer-letters',
+      'offer-letter-templates': 'offer-letters',
+      'loan-disbursements': 'loan-disbursements',
+      'active-loans': 'active-loans',
+      repayments: 'repayments',
+      'repayment-detail': 'repayments',
+      'loan-recovery': 'loan-recovery',
+      'settled-loans': 'settled-loans',
+      property: 'property-financing',
+      gl: 'accounting',
+      reports: 'reports',
+      administrators: 'administrators',
+      'administrator-create': 'administrators',
+      'roles-permissions': 'roles-permissions',
+      'module-management': 'module-management',
+    };
+    const moduleKey = moduleBySection[adminSection];
+    if (moduleKey && !moduleAvailable(moduleKey)) {
+      pushToast('This admin module is currently unavailable.', 'warning');
+      setAdminSection('dashboard');
+    }
+  }, [adminSection, moduleAvailable, pushToast, setAdminSection]);
   useEffect(() => {
     if (!permissionsReady || !staffUser || adminSection !== 'dashboard') return;
     const collectionOnly = staffUser.role === 'collection_agent' && Boolean(staffUser.permissions?.includes('collections.dashboard.view'));
@@ -539,10 +580,51 @@ export const AdminDashboardPage: React.FC = () => {
     pushToast(`Downloaded institutional report (${dateRange}).`);
   };
 
-  const navClass = (section: AdminSection) =>
+  const navModuleKeys: Partial<Record<AdminSection, string>> = {
+    customers: 'customers',
+    kyc: 'kyc',
+    'kyc-settings': 'kyc',
+    'kyc-reports': 'kyc',
+    transactions: 'transactions',
+    teller: 'teller-operations',
+    'savings-thrift': 'savings-thrift',
+    loans: 'loan-management',
+    'loan-products': 'loan-products',
+    'loan-product-create': 'loan-products',
+    'loan-product-detail': 'loan-products',
+    'loan-product-edit': 'loan-products',
+    'loan-applications': 'loan-applications',
+    'loan-application-detail': 'loan-applications',
+    'loan-approvals': 'loan-approvals',
+    'credit-assessment': 'credit-assessment',
+    'offer-letters': 'offer-letters',
+    'offer-letter-templates': 'offer-letters',
+    'loan-disbursements': 'loan-disbursements',
+    'active-loans': 'active-loans',
+    repayments: 'repayments',
+    'repayment-bulk': 'repayments',
+    'repayment-agents': 'repayments',
+    'repayment-agent-remittances': 'repayments',
+    'repayment-employer-remittances': 'repayments',
+    'repayment-reconciliation': 'repayments',
+    'repayment-reports': 'repayments',
+    'repayment-settings': 'repayments',
+    'repayment-detail': 'repayments',
+    'loan-recovery': 'loan-recovery',
+    'settled-loans': 'settled-loans',
+    property: 'property-financing',
+    gl: 'accounting',
+    reports: 'reports',
+    administrators: 'administrators',
+    'administrator-create': 'administrators',
+    'roles-permissions': 'roles-permissions',
+    'module-management': 'module-management',
+  };
+  const navClass = (section: AdminSection) => `${
     adminSection === section
       ? 'w-full flex items-center justify-between px-2.5 py-2 rounded bg-[var(--color-admin-sidebar-active-bg)] text-[var(--color-admin-sidebar-active-text)] font-label text-label-sm text-left transition-colors'
-      : 'w-full flex items-center justify-between px-2.5 py-1.5 rounded text-[var(--color-admin-sidebar-muted)] hover:bg-[var(--color-admin-sidebar-hover)] hover:text-[var(--color-admin-sidebar-text)] font-body text-label-sm text-left transition-colors';
+      : 'w-full flex items-center justify-between px-2.5 py-1.5 rounded text-[var(--color-admin-sidebar-muted)] hover:bg-[var(--color-admin-sidebar-hover)] hover:text-[var(--color-admin-sidebar-text)] font-body text-label-sm text-left transition-colors'
+  }${navModuleKeys[section] && !moduleAvailable(navModuleKeys[section]!) ? ' hidden' : ''}`;
 
   const sectionLabelMap: Record<AdminSection, string> = {
     dashboard: 'Institutional Dashboard',
@@ -604,6 +686,7 @@ export const AdminDashboardPage: React.FC = () => {
     administrators: 'List of Admins',
     'administrator-create': 'Create Admin',
     'roles-permissions': 'Roles & Permissions',
+    'module-management': 'Module Management',
     settings: 'System Settings',
     appearance: 'Appearance & Theme',
   };
@@ -841,6 +924,7 @@ export const AdminDashboardPage: React.FC = () => {
         {can('staff.view') && <button type="button" onClick={() => { setAdminSection('administrators'); setMobileMenuOpen(false); }} className={navClass('administrators')}><span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">group</span><span>List of Admins</span></span></button>}
         {can('staff.create') && <button type="button" onClick={() => { setAdminSection('administrator-create'); setMobileMenuOpen(false); }} className={navClass('administrator-create')}><span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">person_add</span><span>Create Admin</span></span></button>}
         {can('roles.manage') && <button type="button" onClick={() => { setAdminSection('roles-permissions'); setMobileMenuOpen(false); }} className={navClass('roles-permissions')}><span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">admin_panel_settings</span><span>Roles &amp; Permissions</span></span></button>}
+        {isSuperAdmin(staffUser) && moduleAvailable('module-management') && <button type="button" onClick={() => { setAdminSection('module-management'); setMobileMenuOpen(false); }} className={navClass('module-management')}><span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">toggle_on</span><span>Module Management</span></span></button>}
         <button
           type="button"
           onClick={() => {
@@ -1839,6 +1923,7 @@ export const AdminDashboardPage: React.FC = () => {
           {adminSection === 'gl' && <AdminAccountingPage />}
           {adminSection === 'reports' && <AdminAccountingPage reportsOnly />}
           {adminSection === 'accounting-settings' && <AdminAccountingPage settingsOnly />}
+          {adminSection === 'module-management' && <AdminModuleManagementPage pushToast={pushToast} />}
 
           {(adminSection === 'savings-thrift' ||
             adminSection === 'property' ||

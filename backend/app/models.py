@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 from decimal import Decimal
+from typing import Any
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -573,6 +574,56 @@ class UserRole(Base):
     assigned_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     __table_args__ = (UniqueConstraint("user_id", "role_id", name="uq_user_role"),)
+
+
+class Module(Base):
+    """Database-backed feature registry used by both portals and the API."""
+
+    __tablename__ = "modules"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    module_key: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    module_name: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default="")
+    parent_module_id: Mapped[int | None] = mapped_column(ForeignKey("modules.id", ondelete="SET NULL"), nullable=True, index=True)
+    category: Mapped[str] = mapped_column(String(60), default="operations", index=True)
+    icon: Mapped[str] = mapped_column(String(60), default="grid")
+    admin_route: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    customer_route: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    supports_admin_portal: Mapped[bool] = mapped_column(Boolean, default=False)
+    supports_customer_portal: Mapped[bool] = mapped_column(Boolean, default=False)
+    admin_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    customer_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    operational_status: Mapped[str] = mapped_column(String(24), default="enabled", index=True)
+    implementation_status: Mapped[str] = mapped_column(String(32), default="operational", index=True)
+    is_protected: Mapped[bool] = mapped_column(Boolean, default=False)
+    display_order: Mapped[int] = mapped_column(Integer, default=0, index=True)
+    configuration: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class ModuleDependency(Base):
+    __tablename__ = "module_dependencies"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    module_id: Mapped[int] = mapped_column(ForeignKey("modules.id", ondelete="CASCADE"), index=True)
+    dependency_module_id: Mapped[int] = mapped_column(ForeignKey("modules.id", ondelete="CASCADE"), index=True)
+    dependency_type: Mapped[str] = mapped_column(String(24), default="required")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (UniqueConstraint("module_id", "dependency_module_id", name="uq_module_dependency"),)
+
+
+class ModuleHistory(Base):
+    __tablename__ = "module_history"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    module_id: Mapped[int] = mapped_column(ForeignKey("modules.id", ondelete="CASCADE"), index=True)
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    action: Mapped[str] = mapped_column(String(40))
+    previous_configuration: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    new_configuration: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
 class StaffProfile(Base):

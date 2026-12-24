@@ -246,3 +246,12 @@ Task ID / date / status / dependency or blocker / changed files / actual test co
 - [x] Added staging environment templates, migration/data-validation guidance, institutional handover checklist, external integration readiness and production release checklist.
 - [x] Added a PostgreSQL-only concurrent journal-source uniqueness test and password-reset request throttling.
 - Verification: PostgreSQL authentication/migration execution remains pending; local regression and frontend checks must be rerun after this phase.
+
+### 2026-12-24 - Dynamic module management and feature control
+
+- [x] Added the additive module registry, parent hierarchy, dependency table and module configuration history with idempotent startup seeding.
+- [x] Added Super Admin-only registry APIs with protected-module rules, reason-required changes, audit events, optimistic versions and atomic bulk updates.
+- [x] Added effective admin/customer availability evaluation and representative backend enforcement for customer accounts, KYC, loan products, applications and approvals.
+- [x] Added the Super Admin `/admin/settings/modules` screen and availability-aware admin/customer route guards.
+- [x] Registered Interest Adjustment as disabled/partial so the retired placeholder cannot be presented as operational.
+- Verification: focused `py -m pytest -q tests/test_module_management.py` -> 3 passed; frontend `npm.cmd run lint` -> passed; frontend `npm.cmd run build` -> passed with existing large-chunk warning; Python compile -> passed. The existing SQLite Alembic chain still stops at `c4e8b0a1d6f2` because of unsupported SQLite constraint alteration; PostgreSQL migration and browser UAT remain pending.

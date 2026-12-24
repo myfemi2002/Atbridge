@@ -86,6 +86,7 @@ export const CustomerDashboardPage: React.FC = () => {
     makeLoanRepayment,
     fundAccount,
     pushToast,
+    moduleAvailable,
   } = useApp();
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -142,6 +143,45 @@ export const CustomerDashboardPage: React.FC = () => {
     }).catch(() => undefined);
     return () => { active = false; };
   }, [profile.email]);
+
+  useEffect(() => {
+    const moduleBySection: Partial<Record<CustomerSection, string>> = {
+      accounts: 'customer-accounts',
+      transactions: 'customer-transactions',
+      savings: 'savings-thrift',
+      thrift: 'savings-thrift',
+      property: 'property-financing',
+      fund: 'customer-funding',
+      withdraw: 'customer-withdrawals',
+      send: 'customer-transfers',
+      bills: 'customer-bills',
+      beneficiaries: 'customer-beneficiaries',
+      statements: 'customer-statements',
+      security: 'customer-security',
+      support: 'customer-support',
+      kyc: 'kyc',
+      loans: 'loan-management',
+      'loan-overview': 'loan-management',
+      'loan-products': 'loan-products',
+      'loan-product-detail': 'loan-products',
+      'loan-apply': 'loan-applications',
+      'loan-applications': 'loan-applications',
+      'loan-application-detail': 'loan-applications',
+      'offer-letters': 'offer-letters',
+      'offer-detail': 'offer-letters',
+      'active-loans': 'active-loans',
+      'active-loan-detail': 'active-loans',
+      'repayment-schedule': 'repayments',
+      'repayment-history': 'repayments',
+      'loan-history': 'repayments',
+      'settled-loans': 'settled-loans',
+    };
+    const moduleKey = moduleBySection[customerSection];
+    if (moduleKey && !moduleAvailable(moduleKey)) {
+      pushToast('This customer module is currently unavailable.', 'warning');
+      setCustomerSection('dashboard');
+    }
+  }, [customerSection, moduleAvailable, pushToast, setCustomerSection]);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
   const totalSavings = savingsGoals.reduce((acc, g) => acc + g.saved, 0);
@@ -262,10 +302,42 @@ export const CustomerDashboardPage: React.FC = () => {
         ? 'bg-blue-100 text-blue-800'
         : 'bg-amber-100 text-amber-800';
 
-  const navItemClass = (section: CustomerSection) =>
+  const customerNavModules: Partial<Record<CustomerSection, string>> = {
+    accounts: 'customer-accounts',
+    transactions: 'customer-transactions',
+    savings: 'savings-thrift',
+    thrift: 'savings-thrift',
+    loans: 'loan-management',
+    'loan-overview': 'loan-management',
+    'loan-products': 'loan-products',
+    'loan-product-detail': 'loan-products',
+    'loan-apply': 'loan-applications',
+    'loan-applications': 'loan-applications',
+    'loan-application-detail': 'loan-applications',
+    'offer-letters': 'offer-letters',
+    'offer-detail': 'offer-letters',
+    'active-loans': 'active-loans',
+    'active-loan-detail': 'active-loans',
+    'repayment-schedule': 'repayments',
+    'repayment-history': 'repayments',
+    'loan-history': 'repayments',
+    'settled-loans': 'settled-loans',
+    property: 'property-financing',
+    fund: 'customer-funding',
+    withdraw: 'customer-withdrawals',
+    send: 'customer-transfers',
+    bills: 'customer-bills',
+    beneficiaries: 'customer-beneficiaries',
+    statements: 'customer-statements',
+    kyc: 'kyc',
+    security: 'customer-security',
+    support: 'customer-support',
+  };
+  const navItemClass = (section: CustomerSection) => `${
     customerSection === section
       ? 'flex items-center gap-gutter-sm px-2.5 py-2 rounded bg-[var(--color-active-nav-bg)] text-[var(--color-active-nav-text)] font-label text-label-lg w-full text-left transition-colors'
-      : 'flex items-center gap-gutter-sm px-2.5 py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-[var(--color-menu-hover)] font-body text-body-md w-full text-left transition-colors';
+      : 'flex items-center gap-gutter-sm px-2.5 py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-[var(--color-menu-hover)] font-body text-body-md w-full text-left transition-colors'
+  }${customerNavModules[section] && !moduleAvailable(customerNavModules[section]!) ? ' hidden' : ''}`;
 
   const txIconFor = (category: string) => {
     switch (category) {

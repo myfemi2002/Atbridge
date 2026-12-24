@@ -103,6 +103,7 @@ export type AdminSection =
   | 'administrators'
   | 'administrator-create'
   | 'roles-permissions'
+  | 'module-management'
   | 'settings'
   | 'appearance';
 

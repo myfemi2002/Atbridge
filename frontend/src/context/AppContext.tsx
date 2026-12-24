@@ -33,7 +33,7 @@ import {
 } from '../data/finserveData';
 import { DEFAULT_THEME_CONFIG } from '../data/themePresets';
 import { applyThemeConfigurationToDom } from '../utils/applyThemeTokens';
-import { fetchCustomerDashboard, fetchPublicProducts, getOnboarding, recordRepayment, saveThemeConfiguration, submitLoanApplication } from '../lib/api';
+import { fetchCustomerDashboard, fetchModuleAvailability, fetchPublicProducts, getOnboarding, ModuleAvailability, recordRepayment, saveThemeConfiguration, submitLoanApplication } from '../lib/api';
 
 interface ToastMessage {
   id: string;
@@ -115,6 +115,9 @@ interface AppContextValue extends AppState {
   toasts: ToastMessage[];
   pushToast: (text: string, tone?: 'success' | 'info' | 'warning') => void;
   dismissToast: (id: string) => void;
+  moduleAvailability: ModuleAvailability[];
+  refreshModuleAvailability: () => Promise<void>;
+  moduleAvailable: (moduleKey: string) => boolean;
   fundAccount: (amount: number, method: string) => boolean;
   withdrawMoney: (amount: number, bank: string, accountNumber: string) => boolean;
   sendMoney: (
@@ -258,6 +261,7 @@ const adminSectionFromPath = (pathname: string): AdminSection => {
   if (/^\/admin\/administrators\/create\/?$/.test(pathname)) return 'administrator-create';
   if (/^\/admin\/administrators\/?$/.test(pathname)) return 'administrators';
   if (/^\/admin\/roles\/?$/.test(pathname)) return 'roles-permissions';
+  if (/^\/admin\/settings\/modules\/?$/.test(pathname)) return 'module-management';
   if (pathname.match(/^\/admin\/offer-letters\/templates\/create\/?$/) || pathname.match(/^\/admin\/offer-letters\/create\/?$/)) return 'offer-letter-template-create';
   if (pathname.match(/^\/admin\/offer-letters\/templates\/\d+\/edit\/?$/) || pathname.match(/^\/admin\/offer-letters\/\d+\/edit\/?$/)) return 'offer-letter-template-edit';
   if (pathname.match(/^\/admin\/offer-letters\/templates\/?$/)) return 'offer-letter-templates';
@@ -403,6 +407,7 @@ const pathForRoute = (
   if (route === 'admin' && options?.adminSection === 'administrators') path = '/admin/administrators';
   if (route === 'admin' && options?.adminSection === 'administrator-create') path = '/admin/administrators/create';
   if (route === 'admin' && options?.adminSection === 'roles-permissions') path = '/admin/roles';
+  if (route === 'admin' && options?.adminSection === 'module-management') path = '/admin/settings/modules';
   if (route === 'dashboard' && options?.customerSection) {
     const section = options.customerSection;
     if (section === 'loan-overview' || section === 'loans') path = '/customer/loans';
@@ -602,6 +607,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       : false
   );
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [moduleAvailability, setModuleAvailability] = useState<ModuleAvailability[]>([]);
 
   useEffect(() => {
     if (!window.matchMedia) return;
@@ -734,6 +740,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         // Logged-out sessions have no customer-owned loan collection.
       });
   }, [state.route]);
+
+  const refreshModuleAvailability = async () => {
+    if (state.route !== 'dashboard' && state.route !== 'admin') return;
+    try {
+      const portal = state.route === 'admin' ? 'admin' : 'customer';
+      setModuleAvailability(await fetchModuleAvailability(portal));
+    } catch {
+      // A stale or unauthenticated shell keeps its existing navigation until the session is known.
+    }
+  };
+
+  useEffect(() => {
+    void refreshModuleAvailability();
+  }, [state.route]);
+
+  const moduleAvailable = (moduleKey: string) => {
+    const configured = moduleAvailability.find((item) => item.module_key === moduleKey);
+    return configured ? configured.available : true;
+  };
 
   useEffect(() => {
     if (state.route !== 'dashboard') return;
@@ -1416,6 +1441,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         toasts,
         pushToast,
         dismissToast,
+        moduleAvailability,
+        refreshModuleAvailability,
+        moduleAvailable,
         fundAccount,
         withdrawMoney,
         sendMoney,

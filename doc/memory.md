@@ -75,6 +75,14 @@ This file is the durable project context for coding agents. It contains requirem
 | 2026-12-09 | Consolidate lending requirements, no OTP and individual interest adjustment | Documented project baseline |
 | 2026-12-09 | Adopt proposed modular architecture and phased design plan for review | Proposed |
 
+## 2026-12-24 — Dynamic module management
+
+- Added the additive module registry, dependency table and module history table. Registry seeding is idempotent and preserves existing operational settings.
+- Super Admin module changes require a reason, use an optimistic version, write both module history and the existing audit event, and reject disabling protected modules.
+- Effective availability combines portal support, portal flag, status, implementation readiness, parent/dependency state and existing admin permissions. Backend guards are used on core KYC, product, application, approval and customer dashboard operations.
+- Interest Adjustment remains registered as a disabled partial module because its navigation was intentionally retired; it is not presented as an operational module.
+- Evidence: `doc/ModuleManagement.md`; focused `tests/test_module_management.py` passed (3 tests); frontend lint and production build passed. Full SQLite Alembic upgrade remains blocked by the pre-existing `c4e8b0a1d6f2` constraint migration; PostgreSQL and browser acceptance remain outstanding.
+
 ## Update template
 Date / task ID / actual change / decision or assumption / evidence (test, commit or document reference) / remaining blockers / next action. Never put credentials or real customer information here.
 

@@ -683,6 +683,67 @@ class PermissionOut(BaseModel):
     module: str
 
 
+class ModuleOut(BaseModel):
+    id: int
+    module_key: str
+    module_name: str
+    description: str
+    parent_module_id: int | None = None
+    category: str
+    icon: str
+    admin_route: str | None = None
+    customer_route: str | None = None
+    supports_admin_portal: bool
+    supports_customer_portal: bool
+    admin_enabled: bool
+    customer_enabled: bool
+    operational_status: str
+    implementation_status: str
+    is_protected: bool
+    display_order: int
+    version: int
+    updated_at: datetime
+    created_at: datetime
+
+
+class ModuleAvailabilityOut(BaseModel):
+    module_key: str
+    module_name: str
+    portal: str
+    available: bool
+    reason: str
+    operational_status: str
+    implementation_status: str
+    admin_route: str | None = None
+    customer_route: str | None = None
+    parent_module_id: int | None = None
+
+
+class ModuleUpdateIn(BaseModel):
+    admin_enabled: bool | None = None
+    customer_enabled: bool | None = None
+    operational_status: str | None = Field(default=None, pattern=r"^(enabled|restricted|disabled)$")
+    reason: str = Field(min_length=3, max_length=500)
+    expected_version: int | None = Field(default=None, ge=1)
+
+
+class ModuleBulkUpdateIn(BaseModel):
+    module_ids: list[int] = Field(min_length=1, max_length=100)
+    operational_status: str = Field(pattern=r"^(enabled|restricted|disabled)$")
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class ModuleHistoryOut(BaseModel):
+    id: int
+    module_id: int
+    actor_id: int | None = None
+    action: str
+    previous_configuration: dict
+    new_configuration: dict
+    reason: str
+    created_at: datetime
+
+
 class RoleIn(BaseModel):
     code: str = Field(min_length=2, max_length=60, pattern=r"^[a-z0-9_]+$")
     name: str = Field(min_length=2, max_length=120)

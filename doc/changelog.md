@@ -626,3 +626,11 @@ Record factual project changes in reverse chronological order. This is a documen
 - Added isolated PostgreSQL migration/test validation, custom-format backup, SHA-256 verification and safe restore scripts.
 - Added staging environment templates, migration guidance, institutional handover checklist, external integration matrix and production release gates.
 - Added a PostgreSQL-only concurrent journal-source test and bounded password-reset requests.
+## 2026-12-24 - Dynamic module management and feature control
+
+- Added an additive, idempotently seeded module registry with parent hierarchy, portal flags, protected modules, implementation status, dependencies and configuration history.
+- Added Super Admin-only module list/detail/update/bulk-update/dependency/history APIs with reason-required audited changes and optimistic version protection.
+- Added effective portal availability responses and backend guards for core customer, KYC, loan product, application and approval operations.
+- Added the responsive Super Admin Module Management screen at `/admin/settings/modules`; admin/customer shells now load availability and reject direct access to disabled modules.
+- Registered Interest Adjustment as disabled/partial to preserve historical control without exposing a non-operational placeholder.
+- Verification: `py -m pytest -q tests/test_module_management.py` -> 3 passed; frontend `npm.cmd run lint` -> passed; frontend `npm.cmd run build` -> passed with the existing large-chunk warning; Python compile -> passed. SQLite Alembic upgrade remains blocked by the earlier `c4e8b0a1d6f2` migration's SQLite constraint limitation; PostgreSQL and browser UAT remain outstanding.

@@ -66,6 +66,42 @@ export interface ApiProfile {
   onboarding_status?: string | null;
 }
 
+export interface ModuleRecord {
+  id: number;
+  module_key: string;
+  module_name: string;
+  description: string;
+  parent_module_id?: number | null;
+  category: string;
+  icon: string;
+  admin_route?: string | null;
+  customer_route?: string | null;
+  supports_admin_portal: boolean;
+  supports_customer_portal: boolean;
+  admin_enabled: boolean;
+  customer_enabled: boolean;
+  operational_status: 'enabled' | 'restricted' | 'disabled';
+  implementation_status: string;
+  is_protected: boolean;
+  display_order: number;
+  version: number;
+  updated_at: string;
+  created_at: string;
+}
+
+export interface ModuleAvailability {
+  module_key: string;
+  module_name: string;
+  portal: 'admin' | 'customer';
+  available: boolean;
+  reason: string;
+  operational_status: string;
+  implementation_status: string;
+  admin_route?: string | null;
+  customer_route?: string | null;
+  parent_module_id?: number | null;
+}
+
 export interface OnboardingDocument { id: number; document_type: string; original_name: string; mime_type: string; size_bytes: number; status: string; created_at: string; }
 export interface OnboardingStep { step: number; label: string; }
 export interface OnboardingProgress {
@@ -801,6 +837,26 @@ export function fetchAdminApplicationCount() {
 
 export function fetchCurrentUser() {
   return request<ApiUser>('/api/v1/auth/me');
+}
+
+export function fetchModuleAvailability(portal: 'admin' | 'customer') {
+  return request<ModuleAvailability[]>(`/api/v1/modules/availability?portal=${portal}`, { suppressAuthExpiryRedirect: true });
+}
+
+export function fetchAdminModules() {
+  return request<ModuleRecord[]>('/api/v1/admin/modules');
+}
+
+export function updateAdminModule(id: number, payload: { admin_enabled?: boolean; customer_enabled?: boolean; operational_status?: string; reason: string; expected_version?: number }) {
+  return request<ModuleRecord>(`/api/v1/admin/modules/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+}
+
+export function bulkUpdateAdminModules(moduleIds: number[], operationalStatus: string, reason: string) {
+  return request<ModuleRecord[]>('/api/v1/admin/modules/bulk-update', { method: 'POST', body: JSON.stringify({ module_ids: moduleIds, operational_status: operationalStatus, reason }) });
+}
+
+export function fetchAdminModuleHistory(id: number) {
+  return request<Array<{ id: number; module_id: number; actor_id?: number | null; action: string; previous_configuration: Record<string, unknown>; new_configuration: Record<string, unknown>; reason: string; created_at: string }>>(`/api/v1/admin/modules/${id}/history`);
 }
 
 export function createAdminLoanProduct(payload: Record<string, unknown>) {
