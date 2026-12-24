@@ -339,6 +339,37 @@ export const CustomerDashboardPage: React.FC = () => {
       : 'flex items-center gap-gutter-sm px-2.5 py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-[var(--color-menu-hover)] font-body text-body-md w-full text-left transition-colors'
   }${customerNavModules[section] && !moduleAvailable(customerNavModules[section]!) ? ' hidden' : ''}`;
 
+  const hasVisibleModule = (...moduleKeys: string[]) => moduleKeys.some(moduleAvailable);
+  const showFinancialServices = hasVisibleModule(
+    'savings-thrift',
+    'loan-management',
+    'property-financing',
+  ) || (loansExpanded && hasVisibleModule(
+    'loan-products',
+    'loan-applications',
+    'offer-letters',
+    'active-loans',
+    'repayments',
+    'settled-loans',
+  ));
+  const showPayments = hasVisibleModule(
+    'customer-funding',
+    'customer-withdrawals',
+    'customer-transfers',
+    'customer-bills',
+    'customer-beneficiaries',
+  );
+  const showAccount = hasVisibleModule(
+    'customer-statements',
+    'kyc',
+    'customer-security',
+    'customer-support',
+  ) || Boolean(
+    onboardingProgress
+    && !onboardingProgress.onboarding_submitted
+    && onboardingProgress.onboarding_status !== 'completed',
+  );
+
   const txIconFor = (category: string) => {
     switch (category) {
       case 'Funding':
@@ -451,7 +482,7 @@ export const CustomerDashboardPage: React.FC = () => {
             </div>
 
             {/* FINANCIAL SERVICES */}
-            <div className="flex flex-col gap-1">
+            {showFinancialServices && <div className="flex flex-col gap-1">
               {!sidebarCollapsed && (
                 <span className="px-2.5 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   FINANCIAL SERVICES
@@ -524,10 +555,10 @@ export const CustomerDashboardPage: React.FC = () => {
                 </span>
                 {!sidebarCollapsed && <span>Property Financing</span>}
               </button>
-            </div>
+            </div>}
 
             {/* PAYMENTS */}
-            <div className="flex flex-col gap-1">
+            {showPayments && <div className="flex flex-col gap-1">
               {!sidebarCollapsed && (
                 <span className="px-2.5 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   PAYMENTS
@@ -583,10 +614,10 @@ export const CustomerDashboardPage: React.FC = () => {
                 </span>
                 {!sidebarCollapsed && <span>Beneficiaries</span>}
               </button>
-            </div>
+            </div>}
 
             {/* ACCOUNT */}
-            <div className="flex flex-col gap-1">
+            {showAccount && <div className="flex flex-col gap-1">
               {!sidebarCollapsed && (
                 <span className="px-2.5 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   ACCOUNT
@@ -636,7 +667,7 @@ export const CustomerDashboardPage: React.FC = () => {
                 </span>
                 {!sidebarCollapsed && <span>Help and Support</span>}
               </button>
-            </div>
+            </div>}
           </nav>
         </div>
 
