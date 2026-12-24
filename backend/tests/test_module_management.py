@@ -34,6 +34,8 @@ def test_module_registry_is_seeded_idempotently_and_super_admin_can_update_with_
         interest = next(item for item in records if item["module_key"] == "interest-adjustments")
         assert interest["admin_enabled"] is False
         assert interest["implementation_status"] == "operational"
+        management = next(item for item in records if item["module_key"] == "module-management")
+        assert management["admin_route"] == "/admin/settings/modules/module-management"
 
         enabled_interest = client.patch(
             f"/api/v1/admin/modules/{interest['id']}",

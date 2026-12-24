@@ -262,7 +262,9 @@ const adminSectionFromPath = (pathname: string): AdminSection => {
   if (/^\/admin\/administrators\/create\/?$/.test(pathname)) return 'administrator-create';
   if (/^\/admin\/administrators\/?$/.test(pathname)) return 'administrators';
   if (/^\/admin\/roles\/?$/.test(pathname)) return 'roles-permissions';
-  if (/^\/admin\/settings\/modules\/?$/.test(pathname)) return 'module-management';
+  // Keep both the original short URL and the explicit deep-link URL valid.
+  // The latter is useful for bookmarks and direct browser navigation.
+  if (/^\/admin\/settings\/modules(?:\/module-management)?\/?$/.test(pathname)) return 'module-management';
   if (pathname.match(/^\/admin\/offer-letters\/templates\/create\/?$/) || pathname.match(/^\/admin\/offer-letters\/create\/?$/)) return 'offer-letter-template-create';
   if (pathname.match(/^\/admin\/offer-letters\/templates\/\d+\/edit\/?$/) || pathname.match(/^\/admin\/offer-letters\/\d+\/edit\/?$/)) return 'offer-letter-template-edit';
   if (pathname.match(/^\/admin\/offer-letters\/templates\/?$/)) return 'offer-letter-templates';
@@ -408,7 +410,7 @@ const pathForRoute = (
   if (route === 'admin' && options?.adminSection === 'administrators') path = '/admin/administrators';
   if (route === 'admin' && options?.adminSection === 'administrator-create') path = '/admin/administrators/create';
   if (route === 'admin' && options?.adminSection === 'roles-permissions') path = '/admin/roles';
-  if (route === 'admin' && options?.adminSection === 'module-management') path = '/admin/settings/modules';
+  if (route === 'admin' && options?.adminSection === 'module-management') path = '/admin/settings/modules/module-management';
   if (route === 'dashboard' && options?.customerSection) {
     const section = options.customerSection;
     if (section === 'loan-overview' || section === 'loans') path = '/customer/loans';
