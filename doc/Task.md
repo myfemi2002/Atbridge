@@ -2,6 +2,12 @@
 
 Status legend: `[ ]` pending/unverified; `[x]` completed with recorded evidence. Add status BLOCKED/IN PROGRESS and evidence inline when actual work starts. No implementation task is marked complete by this documentation pack. Do not start production or reuse source without agreed rights. Read AGENTS.md and rules.md.
 
+## 2026-12-24 - Individual and rotational thrift management
+- [ ] THRIFT-01 Additive thrift package, account, group, schedule, contribution, allocation, payout and default records. IN PROGRESS: models and migration `z2a3b4c5d6e7` are implemented; PostgreSQL validation remains pending.
+- [ ] THRIFT-02 Permission-checked admin/customer APIs for package publication, enrolment, contribution verification, rotation allocation and payout lifecycle. IN PROGRESS: implemented and covered by focused SQLite API tests; accounting chart-of-accounts mapping and full browser UAT remain.
+- [ ] THRIFT-03 Admin and customer navigation and operational screens. IN PROGRESS: routes and responsive first-pass screens are wired; detailed reports, member search and assisted-enrolment form remain to be expanded.
+- Evidence: `backend/tests/test_thrift.py` passed 2 tests; frontend lint/build passed; SQLite Alembic upgrade reached `z2a3b4c5d6e7` without resetting records.
+
 ## 2026-12-24 - Module management completion audit
 - [x] Fixed SQLite migration compatibility at `c4e8b0a1d6f2` with named foreign keys and dialect-specific batch recreation; the existing smoke database was not reset.
 - [x] Reconciled stale dependencies and preserved active-loan, repayment and settlement servicing while new lending is paused.
@@ -262,3 +268,10 @@ Task ID / date / status / dependency or blocker / changed files / actual test co
 - [x] Added the Super Admin `/admin/settings/modules` screen and availability-aware admin/customer route guards.
 - [x] Registered Interest Adjustment as disabled/partial so the retired placeholder cannot be presented as operational.
 - Verification: focused `py -m pytest -q tests/test_module_management.py` -> 3 passed; frontend `npm.cmd run lint` -> passed; frontend `npm.cmd run build` -> passed with existing large-chunk warning; Python compile -> passed. The existing SQLite Alembic chain still stops at `c4e8b0a1d6f2` because of unsupported SQLite constraint alteration; PostgreSQL migration and browser UAT remain pending.
+
+### 2026-12-25 - Property purchase lifecycle completion
+- [x] Added property media records and authenticated media upload/serving endpoints.
+- [x] Added pending/verified/rejected/reversed payment controls with idempotency, duplicate reference protection, balance calculation, private PDF receipts and statements.
+- [x] Added instalment schedules, customer purchase detail history, document issuance, handover completion and gated sale finalisation.
+- [x] Added additive migration `b1c2d3e4f5a6_property_completion.py` using SQLite-safe Alembic batch operations.
+- Verification: isolated property migration and end-to-end test passed; frontend TypeScript/lint passed; production build passed on retry after a transient Vite temp-file EPERM. Full legacy regression run had 24 passed, 4 unrelated environment/fixture failures and 1 PostgreSQL-only skip; browser UAT and PostgreSQL validation remain outstanding.

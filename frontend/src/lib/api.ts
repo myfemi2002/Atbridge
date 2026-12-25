@@ -89,6 +89,69 @@ export interface ModuleRecord {
   created_at: string;
 }
 
+export interface ThriftPackage {
+  id: number;
+  reference: string;
+  name: string;
+  description: string;
+  thrift_type: 'individual' | 'rotational';
+  default_amount: string;
+  allow_custom_amount: boolean;
+  minimum_amount: string;
+  maximum_amount: string;
+  frequency: string;
+  contribution_periods: number;
+  participant_capacity?: number | null;
+  status: string;
+  version: number;
+  terms?: string;
+}
+export interface ThriftAccount {
+  id: number;
+  reference: string;
+  customer_id: number;
+  package_id: number;
+  group_id?: number | null;
+  thrift_type: string;
+  contribution_amount: string;
+  frequency: string;
+  contribution_periods: number;
+  target_amount: string;
+  start_date: string;
+  maturity_date: string;
+  status: string;
+  verified_contributions: string;
+  outstanding_due: string;
+  next_due_date?: string | null;
+  package_name?: string | null;
+  package_reference?: string | null;
+  group_reference?: string | null;
+  group_status?: string | null;
+  group_allocation_status?: string | null;
+  required_members?: number | null;
+  confirmed_members?: number | null;
+  available_members?: number | null;
+  group_progress_percent?: number | null;
+  group_start_date?: string | null;
+  rotation_position?: number | null;
+  expected_gross_payout?: string | null;
+  approved_charges?: string | null;
+  expected_net_payout?: string | null;
+  number_of_rotations?: number | null;
+  current_rotation?: number | null;
+  expected_payout_date?: string | null;
+  payout_status?: string | null;
+  lifecycle_status?: string;
+  next_action?: string;
+  can_make_contribution?: boolean;
+}
+export interface ThriftGroup { id: number; reference: string; package_id: number; capacity: number; member_count: number; contribution_amount: string; frequency: string; status: string; allocation_status: string; allocation_locked: boolean; start_date?: string | null; }
+export interface ThriftContribution { id: number; reference: string; customer_id: number; account_id: number; amount: string; payment_date: string; payment_method: string; verification_status: string; notes: string; created_at: string; }
+export interface ThriftPayout { id: number; reference: string; customer_id: number; account_id: number; gross_amount: string; service_charge: string; net_amount: string; status: string; created_at: string; }
+export interface ThriftScheduleRow { id: number; period_number?: number; rotation_number?: number | null; expected_date?: string; expected_amount?: string; verified_amount?: string; status: string; period_start?: string; due_date?: string; payout_date?: string; expected_per_member?: string; expected_gross?: string; payout_status?: string; is_my_payout?: boolean; }
+export interface ThriftAccountDetail { account: ThriftAccount; schedule: ThriftScheduleRow[]; contributions: ThriftContribution[]; rotation_schedule: ThriftScheduleRow[]; payouts: ThriftPayout[]; }
+export interface ThriftDashboard { packages: number; active_accounts: number; open_groups: number; pending_contributions: number; outstanding_due: string; }
+
 export interface ModuleAvailability {
   module_key: string;
   module_name: string;
@@ -1159,7 +1222,7 @@ export interface BankAccount { id: number; reference: string; name: string; bank
 export interface BankReconciliationCandidate { id: number; reference: string; amount: string; payment_date?: string | null; exact_reference: boolean; loan_reference?: string | null; customer_reference?: string | null; customer_name?: string | null; confidence?: string; match_score?: number; reasons?: string[]; }
 export interface BankReconciliationRow { id: number; date: string; value_date?: string | null; reference?: string | null; description: string; amount: string; status: string; reference_matches?: Array<{ type: string; reference: string }>; candidates: BankReconciliationCandidate[]; confidence: string; }
 export interface BankReconciliationResponse { total_imported: number; matched: number; suggested: number; unmatched: number; duplicates: number; transactions: BankReconciliationRow[]; }
-export interface AccountingReadinessCheck { key: string; label: string; status: string; detail: string; }
+export interface AccountingReadinessCheck { key: string; label: string; status: string; detail: string; category?: string; recommended_action?: string; responsible_role?: string; }
 export interface AccountingReadiness { ready: boolean; status: string; blocking_count: number; checks: AccountingReadinessCheck[]; }
 export interface AccountingIntegrityReport { generated_at: string; posted_journals: number; unbalanced_journals: Array<Record<string, string | number>>; missing_source_transactions: Array<Record<string, string | number>>; potential_duplicate_journals: Array<Record<string, string | number>>; invalid_account_references: Array<Record<string, string | number>>; unposted_financial_events: Array<Record<string, string | number>>; subledger_discrepancies: Array<Record<string, string>>; correction_policy: string; }
 export interface AccountingTrialBalanceRow { account_id: number; code: string; name: string; account_type: string; debit_movement: string; credit_movement: string; closing_debit: string; closing_credit: string; normal_balance: string; }
@@ -1414,6 +1477,61 @@ export function saveThemeConfiguration(payload: { name: string; light: Record<st
 export function fetchAdminDashboard() {
   return request<AdminDashboardMetrics>('/api/v1/admin/dashboard');
 }
+
+export function fetchAdminThriftDashboard() { return request<ThriftDashboard>('/api/v1/admin/thrift/dashboard', { cache: 'no-store' }); }
+export function fetchAdminThriftPackages() { return request<ThriftPackage[]>('/api/v1/admin/thrift/packages', { cache: 'no-store' }); }
+export function createAdminThriftPackage(payload: Record<string, unknown>) { return request<ThriftPackage>('/api/v1/admin/thrift/packages', { method: 'POST', body: JSON.stringify(payload) }); }
+export function publishAdminThriftPackage(id: number) { return request<ThriftPackage>(`/api/v1/admin/thrift/packages/${id}/publish`, { method: 'POST' }); }
+export function fetchAdminThriftGroups() { return request<ThriftGroup[]>('/api/v1/admin/thrift/groups', { cache: 'no-store' }); }
+export function allocateAdminThriftGroup(id: number) { return request<{ group: ThriftGroup }>(`/api/v1/admin/thrift/groups/${id}/allocate`, { method: 'POST' }); }
+export function fetchAdminThriftAccounts(search = '') { return request<ThriftAccount[]>(`/api/v1/admin/thrift/accounts${search ? `?search=${encodeURIComponent(search)}` : ''}`, { cache: 'no-store' }); }
+export function fetchAdminThriftContributions(pendingOnly = false) { return request<ThriftContribution[]>(`/api/v1/admin/thrift/contributions${pendingOnly ? '?pending_only=true' : ''}`, { cache: 'no-store' }); }
+export function verifyAdminThriftContribution(id: number) { return request<ThriftContribution>(`/api/v1/admin/thrift/contributions/${id}/verify`, { method: 'POST' }); }
+export function fetchAdminThriftPayouts() { return request<ThriftPayout[]>('/api/v1/admin/thrift/payouts', { cache: 'no-store' }); }
+export function fetchCustomerThriftPackages() { return request<ThriftPackage[]>('/api/v1/customer/thrift/packages', { cache: 'no-store' }); }
+export function fetchCustomerThriftAccounts() { return request<ThriftAccount[]>('/api/v1/customer/thrift/accounts', { cache: 'no-store' }); }
+export function fetchCustomerThriftAccount(accountId: number) { return request<ThriftAccountDetail>(`/api/v1/customer/thrift/accounts/${accountId}`, { cache: 'no-store' }); }
+export function enrolCustomerThrift(payload: { package_id: number; contribution_amount?: string; start_date?: string; group_id?: number; accept_terms: boolean }) { return request<ThriftAccount>('/api/v1/customer/thrift/enrol', { method: 'POST', body: JSON.stringify(payload) }); }
+export function submitCustomerThriftContribution(payload: { account_id: number; amount: string; payment_date?: string; payment_method: 'cash' | 'transfer' | 'card' | 'direct_debit' | 'wallet'; idempotency_key: string; transaction_reference?: string; supporting_evidence?: string; notes?: string }) { return request<ThriftContribution>('/api/v1/customer/thrift/contributions', { method: 'POST', body: JSON.stringify(payload) }); }
+
+export interface PropertyMedia { id: number; property_id?: number; media_type: 'image' | 'video' | 'panorama' | 'rotation' | 'floor_plan'; category: string; url: string; title: string; caption?: string; alt_text?: string; is_cover: boolean; sort_order: number; is_enabled?: boolean; }
+export interface PropertyFinancingOption { id: number; property_id?: number; loan_product_id: number; product_name: string; minimum_deposit: string; maximum_financing?: string | null; minimum_term_months?: number | null; maximum_term_months?: number | null; required_documents: string[]; active?: boolean; }
+export interface PropertyRecord { id: number; reference: string; title: string; description: string; category: string; status: string; location: string; city: string; state: string; price: string; deposit_percent: string; duration_months: number; image_url: string; media?: PropertyMedia[]; financing_options?: PropertyFinancingOption[]; }
+export interface PropertyPurchase { id: number; reference: string; status: string; purchase_model: string; agreed_price: string; initial_deposit: string; verified_paid: string; financing_funded?: string; loan_application_id?: number | null; awaiting_verification?: string; outstanding: string; progress_percent?: number; property?: PropertyRecord | null; payments: Array<{ id: number; reference: string; amount: string; status: string; payment_method: string; payment_date?: string; receipt_reference?: string | null; rejection_reason?: string | null; created_at: string }>; schedule?: Array<{ id: number; installment_number: number; due_date: string; amount: string; status: string }>; documents?: Array<{ id: number; name: string; document_type: string; status: string; customer_visible: boolean; issued_at?: string | null }>; handover?: { status: string; checklist: Record<string, boolean>; notes: string; completed_at?: string | null } | null; }
+export interface PropertyDocumentRecord { id: number; name: string; document_type: string; status: string; customer_visible: boolean; issued_at?: string | null; }
+export interface PropertyDashboard { total_properties: number; available: number; reserved: number; payment_in_progress: number; fully_paid: number; sold: number; active_purchases?: number; financing_applications?: number; financed_purchases?: number; pending_handovers?: number; pending_documents?: number; total_payments_received: string; outstanding_payments: string; pending_verification: number; }
+export function fetchAdminPropertyDashboard() { return request<PropertyDashboard>('/api/v1/admin/properties/dashboard', { cache: 'no-store' }); }
+export function fetchAdminProperties() { return request<PropertyRecord[]>('/api/v1/admin/properties', { cache: 'no-store' }); }
+export function createAdminProperty(payload: Record<string, unknown>) { return request<PropertyRecord>('/api/v1/admin/properties', { method: 'POST', body: JSON.stringify(payload) }); }
+export function updateAdminProperty(id: number, payload: Record<string, unknown>) { return request<PropertyRecord>(`/api/v1/admin/properties/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }); }
+export function fetchAdminPropertyMedia(propertyId: number) { return request<PropertyMedia[]>(`/api/v1/admin/properties/${propertyId}/media`, { cache: 'no-store' }); }
+export function uploadAdminPropertyMedia(propertyId: number, file: File, metadata: { category: string; media_type: string; title?: string; caption?: string; alt_text?: string; is_cover?: boolean; sort_order?: number }) { const form = new FormData(); form.append('file', file); Object.entries(metadata).forEach(([key, value]) => { if (value !== undefined) form.append(key, String(value)); }); return request<PropertyMedia>(`/api/v1/admin/properties/${propertyId}/media/upload`, { method: 'POST', body: form }); }
+export function updateAdminPropertyMedia(id: number, payload: Partial<PropertyMedia>) { return request<PropertyMedia>(`/api/v1/admin/property-media/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }); }
+export function deleteAdminPropertyMedia(id: number) { return request<void>(`/api/v1/admin/property-media/${id}`, { method: 'DELETE' }); }
+export function fetchAdminPropertyReports() { return request<Record<string, unknown>>('/api/v1/admin/properties/reports', { cache: 'no-store' }); }
+export function fetchAdminPropertyFinancingOptions(propertyId: number) { return request<PropertyFinancingOption[]>(`/api/v1/admin/properties/${propertyId}/financing-options`, { cache: 'no-store' }); }
+export function configureAdminPropertyFinancing(propertyId: number, payload: Record<string, unknown>) { return request<PropertyFinancingOption>(`/api/v1/admin/properties/${propertyId}/financing-options`, { method: 'POST', body: JSON.stringify(payload) }); }
+export function verifyAdminProperty(id: number) { return request<PropertyRecord>(`/api/v1/admin/properties/${id}/verify`, { method: 'PATCH', body: JSON.stringify({}) }); }
+export function publishAdminProperty(id: number) { return request<PropertyRecord>(`/api/v1/admin/properties/${id}/publish`, { method: 'PATCH' }); }
+export function fetchCustomerProperties() { return request<PropertyRecord[]>('/api/v1/customer/properties', { cache: 'no-store' }); }
+export function fetchCustomerProperty(id: number) { return request<PropertyRecord>(`/api/v1/customer/properties/${id}`, { cache: 'no-store' }); }
+export function submitPropertyApplication(id: number, payload: { purchase_model: string; initial_deposit: string; notes?: string }) { return request<{ id: number; reference: string; status: string }>(`/api/v1/customer/properties/${id}/applications`, { method: 'POST', body: JSON.stringify(payload) }); }
+export function submitPropertyFinancingApplication(id: number, payload: { loan_product_id: number; initial_deposit: string; term_months: number; notes?: string }) { return request<{ id: number; reference: string; status: string; loan_application_id: number; loan_application_reference: string; requested_financing: string }>(`/api/v1/customer/properties/${id}/financing-application`, { method: 'POST', body: JSON.stringify(payload) }); }
+export function fetchCustomerPropertyPurchases() { return request<PropertyPurchase[]>('/api/v1/customer/property-purchases', { cache: 'no-store' }); }
+export function submitPropertyPayment(id: number, payload: { amount: string; payment_method: string; transaction_reference?: string; evidence_url?: string }) { return request(`/api/v1/customer/property-purchases/${id}/payments`, { method: 'POST', body: JSON.stringify(payload) }); }
+export function fetchAdminPropertyApplications() { return request<Array<{ id: number; reference: string; property_id: number; customer_id: number; purchase_model: string; proposed_price: string; initial_deposit: string; status: string; notes: string; created_at: string }>>('/api/v1/admin/property-applications', { cache: 'no-store' }); }
+export function approveAdminPropertyApplication(id: number) { return request<PropertyPurchase>(`/api/v1/admin/property-applications/${id}/approve`, { method: 'PATCH' }); }
+export function rejectAdminPropertyApplication(id: number, reason: string) { return request(`/api/v1/admin/property-applications/${id}/reject`, { method: 'PATCH', body: JSON.stringify({ reason }) }); }
+export function fetchAdminPropertyPurchases() { return request<PropertyPurchase[]>('/api/v1/admin/property-purchases', { cache: 'no-store' }); }
+export function fetchAdminPropertyPayments() { return request<Array<{ id: number; reference: string; purchase_id: number; amount: string; status: string; payment_method: string; transaction_reference?: string | null; payment_date?: string; created_at: string }>>('/api/v1/admin/property-payments', { cache: 'no-store' }); }
+export function verifyAdminPropertyPayment(id: number) { return request<PropertyPurchase>(`/api/v1/admin/property-payments/${id}/verify`, { method: 'PATCH' }); }
+export function rejectAdminPropertyPayment(id: number, reason: string) { return request(`/api/v1/admin/property-payments/${id}/reject`, { method: 'PATCH', body: JSON.stringify({ reason }) }); }
+export function createAdminPropertyDocument(purchaseId: number, payload: { name: string; document_type: string; url?: string }) { return request<PropertyDocumentRecord>(`/api/v1/admin/property-purchases/${purchaseId}/documents`, { method: 'POST', body: JSON.stringify(payload) }); }
+export function issueAdminPropertyDocument(id: number) { return request<PropertyDocumentRecord>(`/api/v1/admin/property-documents/${id}/issue`, { method: 'PATCH' }); }
+export function completeAdminPropertyHandover(purchaseId: number, checklist: Record<string, boolean>, notes = '') { return request<PropertyPurchase>(`/api/v1/admin/property-purchases/${purchaseId}/handover/complete`, { method: 'POST', body: JSON.stringify({ checklist, notes }) }); }
+export function finaliseAdminPropertySale(purchaseId: number) { return request<PropertyPurchase>(`/api/v1/admin/property-purchases/${purchaseId}/finalise`, { method: 'POST' }); }
+export async function downloadCustomerPropertyReceipt(paymentId: number): Promise<Blob> { const response = await fetch(`${API_URL}/api/v1/customer/property-payments/${paymentId}/receipt`, { credentials: 'include' }); if (!response.ok) throw new ApiError(response.status, 'Receipt is unavailable until payment verification'); return response.blob(); }
+export async function downloadCustomerPropertyStatement(purchaseId: number): Promise<Blob> { const response = await fetch(`${API_URL}/api/v1/customer/property-purchases/${purchaseId}/statement`, { credentials: 'include' }); if (!response.ok) throw new ApiError(response.status, 'Statement is unavailable'); return response.blob(); }
 
 export function fetchAdminCustomers() {
   return request<ApiUser[]>('/api/v1/admin/customers', { cache: 'no-store' });

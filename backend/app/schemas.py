@@ -1391,6 +1391,67 @@ class DashboardOut(BaseModel):
     recent_transactions: list[AdminDashboardTransactionOut] = Field(default_factory=list)
 
 
+class ThriftPackageIn(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    description: str = Field(default="", max_length=2000)
+    thrift_type: str = Field(pattern=r"^(individual|rotational)$")
+    default_amount: Decimal = Field(gt=0)
+    allow_custom_amount: bool = False
+    minimum_amount: Decimal | None = Field(default=None, gt=0)
+    maximum_amount: Decimal | None = Field(default=None, gt=0)
+    frequency: str = Field(default="monthly", pattern=r"^(daily|weekly|fortnightly|monthly)$")
+    contribution_periods: int = Field(default=1, ge=1, le=120)
+    participant_capacity: int | None = Field(default=None, ge=2, le=1000)
+    automatic_group_creation: bool = True
+    service_charge_percent: Decimal = Field(default=Decimal("0"), ge=0, le=100)
+    grace_period_days: int = Field(default=0, ge=0, le=365)
+    enrolment_mode: str = Field(default="automatic", pattern=r"^(automatic|manual|staff_only)$")
+    branch: str | None = Field(default=None, max_length=120)
+    registration_open: str | None = Field(default=None, max_length=10)
+    registration_close: str | None = Field(default=None, max_length=10)
+    rotation_start_date: str | None = Field(default=None, max_length=10)
+    payment_methods: list[str] = Field(default_factory=lambda: ["cash", "transfer"])
+    eligibility: dict[str, Any] = Field(default_factory=dict)
+    terms: str = Field(default="", max_length=10000)
+
+    @model_validator(mode="after")
+    def validate_amount_range(self):
+        minimum = self.minimum_amount or self.default_amount
+        maximum = self.maximum_amount or self.default_amount
+        if minimum > self.default_amount or maximum < self.default_amount or minimum > maximum:
+            raise ValueError("Amount range must include the default amount")
+        if self.thrift_type == "rotational" and not self.participant_capacity:
+            raise ValueError("Rotational packages require a participant capacity")
+        return self
+
+
+class ThriftEnrolmentIn(BaseModel):
+    package_id: int = Field(gt=0)
+    customer_id: int | None = Field(default=None, gt=0)
+    contribution_amount: Decimal | None = Field(default=None, gt=0)
+    start_date: str | None = Field(default=None, max_length=10)
+    group_id: int | None = Field(default=None, gt=0)
+    accept_terms: bool = False
+    collection_agent_id: int | None = Field(default=None, gt=0)
+
+
+class ThriftContributionIn(BaseModel):
+    account_id: int = Field(gt=0)
+    amount: Decimal = Field(gt=0)
+    payment_date: str | None = Field(default=None, max_length=10)
+    payment_method: str = Field(default="cash", pattern=r"^(cash|transfer|card|direct_debit|wallet)$")
+    idempotency_key: str = Field(min_length=8, max_length=80)
+    transaction_reference: str | None = Field(default=None, max_length=120)
+    supporting_evidence: str | None = Field(default=None, max_length=2000)
+    notes: str = Field(default="", max_length=2000)
+    collection_agent_id: int | None = Field(default=None, gt=0)
+
+
+class ThriftActionIn(BaseModel):
+    reason: str = Field(default="", max_length=1000)
+
+
+
 class LoanSummaryReportOut(BaseModel):
     as_of: str
     active_loans: int
@@ -1399,3 +1460,88 @@ class LoanSummaryReportOut(BaseModel):
     principal_outstanding: Decimal
     interest_outstanding: Decimal
     total_repayments: Decimal
+
+
+class PropertyIn(BaseModel):
+    title: str = Field(min_length=2, max_length=180)
+    description: str = Field(default="", max_length=10000)
+    category: str = Field(default="residential", pattern=r"^(residential|commercial|land|mixed_use)$")
+    location: str = Field(default="", max_length=240)
+    city: str = Field(default="", max_length=80)
+    state: str = Field(default="", max_length=80)
+    price: Decimal = Field(gt=0)
+    deposit_percent: Decimal = Field(default=Decimal("20"), gt=0, le=100)
+    duration_months: int = Field(default=12, gt=0, le=360)
+    image_url: str = Field(default="", max_length=1000)
+
+
+class PropertyApplicationIn(BaseModel):
+    purchase_model: str = Field(default="instalment", pattern=r"^(cash|instalment|financing)$")
+    initial_deposit: Decimal = Field(gt=0)
+    notes: str = Field(default="", max_length=2000)
+
+
+class PropertyPaymentIn(BaseModel):
+    amount: Decimal = Field(gt=0)
+    payment_method: str = Field(default="transfer", pattern=r"^(cash|transfer|card|wallet|direct_debit)$")
+    transaction_reference: str | None = Field(default=None, max_length=120)
+    evidence_url: str = Field(default="", max_length=1000)
+    payment_date: str = Field(default="", max_length=10)
+    idempotency_key: str | None = Field(default=None, min_length=8, max_length=120)
+    notes: str = Field(default="", max_length=2000)
+
+
+class PropertyMediaIn(BaseModel):
+    media_type: str = Field(default="image", pattern=r"^(image|video|panorama|rotation|floor_plan)$")
+    category: str = Field(default="other", max_length=40)
+    url: str = Field(min_length=1, max_length=1000)
+    title: str = Field(default="", max_length=180)
+    caption: str = Field(default="", max_length=500)
+    alt_text: str = Field(default="", max_length=240)
+    is_cover: bool = False
+    sort_order: int = Field(default=0, ge=0)
+    is_enabled: bool = True
+
+
+class PropertyMediaUpdateIn(BaseModel):
+    media_type: str | None = Field(default=None, pattern=r"^(image|video|panorama|rotation|floor_plan)$")
+    category: str | None = Field(default=None, max_length=40)
+    title: str | None = Field(default=None, max_length=180)
+    caption: str | None = Field(default=None, max_length=500)
+    alt_text: str | None = Field(default=None, max_length=240)
+    is_cover: bool | None = None
+    sort_order: int | None = Field(default=None, ge=0)
+    is_enabled: bool | None = None
+
+
+class PropertyFinancingOptionIn(BaseModel):
+    loan_product_id: int
+    minimum_deposit: Decimal = Field(default=Decimal("0"), ge=0)
+    maximum_financing: Decimal | None = Field(default=None, gt=0)
+    minimum_term_months: int | None = Field(default=None, gt=0, le=360)
+    maximum_term_months: int | None = Field(default=None, gt=0, le=360)
+    required_documents: list[str] = Field(default_factory=list, max_length=20)
+    active: bool = True
+
+
+class PropertyFinancingApplicationIn(BaseModel):
+    loan_product_id: int
+    initial_deposit: Decimal = Field(gt=0)
+    term_months: int = Field(gt=0, le=360)
+    notes: str = Field(default="", max_length=2000)
+
+
+class PropertyDocumentIn(BaseModel):
+    name: str = Field(min_length=2, max_length=180)
+    document_type: str = Field(default="agreement", max_length=40)
+    url: str = Field(default="", max_length=1000)
+    customer_visible: bool = False
+
+
+class PropertyHandoverIn(BaseModel):
+    checklist: dict[str, bool] = Field(default_factory=dict)
+    notes: str = Field(default="", max_length=3000)
+
+
+class PropertyActionIn(BaseModel):
+    reason: str = Field(default="", max_length=1000)

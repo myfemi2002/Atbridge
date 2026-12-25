@@ -178,6 +178,26 @@ const ROUTE_PATHS: Record<AppRoute, string> = {
   admin: '/admin',
 };
 
+// Customer pages live under /customer. Keep /dashboard as the dashboard home
+// only; using it as a prefix for every customer section makes URLs ambiguous
+// and breaks direct links to those sections.
+const CUSTOMER_SECTION_PATHS: Partial<Record<CustomerSection, string>> = {
+  accounts: '/customer/accounts',
+  transactions: '/customer/transactions',
+  savings: '/customer/savings',
+  thrift: '/customer/thrift',
+  property: '/customer/property',
+  fund: '/customer/fund',
+  withdraw: '/customer/withdraw',
+  send: '/customer/send',
+  bills: '/customer/bills',
+  beneficiaries: '/customer/beneficiaries',
+  statements: '/customer/statements',
+  security: '/customer/security',
+  support: '/customer/support',
+  kyc: '/customer/kyc',
+};
+
 const routeFromPath = (pathname: string): AppRoute => {
   const path = pathname.replace(/\/+$/, '') || '/';
   if (path === '/') return 'home';
@@ -232,8 +252,21 @@ const customerLoanPathFromPath = (pathname: string): { section: CustomerSection;
   if (applicationDetail) return { section: 'loan-application-detail', productId: null, applicationId: Number(applicationDetail[1]), loanId: null };
   if (offerDetail) return { section: 'offer-detail', productId: null, applicationId: Number(offerDetail[1]), loanId: null };
   if (loanDetail) return { section: 'active-loan-detail', productId: null, applicationId: null, loanId: Number(loanDetail[1]) };
-  if (path === '/customer/kyc') return { section: 'kyc', productId: null, applicationId: null, loanId: null };
+  if (path === '/customer/kyc' || path === '/dashboard/kyc') return { section: 'kyc', productId: null, applicationId: null, loanId: null };
   const sectionMap: Array<[RegExp, CustomerSection]> = [
+    [/^\/(?:customer\/thrift|dashboard\/thrift)(?:\/accounts\/\d+)?$/, 'thrift'],
+    [/^\/(?:customer|dashboard)\/accounts$/, 'accounts'],
+    [/^\/(?:customer|dashboard)\/transactions$/, 'transactions'],
+    [/^\/(?:customer|dashboard)\/savings$/, 'savings'],
+    [/^\/(?:customer|dashboard)\/property$/, 'property'],
+    [/^\/(?:customer|dashboard)\/fund$/, 'fund'],
+    [/^\/(?:customer|dashboard)\/withdraw$/, 'withdraw'],
+    [/^\/(?:customer|dashboard)\/send$/, 'send'],
+    [/^\/(?:customer|dashboard)\/bills$/, 'bills'],
+    [/^\/(?:customer|dashboard)\/beneficiaries$/, 'beneficiaries'],
+    [/^\/(?:customer|dashboard)\/statements$/, 'statements'],
+    [/^\/(?:customer|dashboard)\/security$/, 'security'],
+    [/^\/(?:customer|dashboard)\/support$/, 'support'],
     [/^\/(?:customer\/loans|dashboard\/loans)$/, 'loan-overview'],
     [/^\/(?:customer\/loan-products|dashboard\/loan-products)$/, 'loan-products'],
     [/^\/(?:customer\/loan-applications|dashboard\/loan-applications)$/, 'loan-applications'],
@@ -265,6 +298,33 @@ const adminSectionFromPath = (pathname: string): AdminSection => {
   // Keep both the original short URL and the explicit deep-link URL valid.
   // The latter is useful for bookmarks and direct browser navigation.
   if (/^\/admin\/settings\/modules(?:\/module-management)?\/?$/.test(pathname)) return 'module-management';
+  const thriftOperations: Record<string, AdminSection> = {
+    '/admin/thrift': 'thrift-dashboard',
+    '/admin/thrift/packages': 'thrift-packages',
+    '/admin/thrift/individual': 'thrift-individual',
+    '/admin/thrift/groups': 'thrift-groups',
+    '/admin/thrift/members': 'thrift-members',
+    '/admin/thrift/enrol': 'thrift-enrolment',
+    '/admin/thrift/schedule': 'thrift-schedule',
+    '/admin/thrift/contributions': 'thrift-contributions',
+    '/admin/thrift/outstanding': 'thrift-outstanding',
+    '/admin/thrift/payouts': 'thrift-payouts',
+    '/admin/thrift/completed': 'thrift-completed',
+    '/admin/thrift/reports': 'thrift-reports',
+    '/admin/thrift/settings': 'thrift-settings',
+  };
+  if (thriftOperations[pathname.replace(/\/$/, '')]) return thriftOperations[pathname.replace(/\/$/, '')];
+  const propertyOperations: Record<string, AdminSection> = {
+    '/admin/property': 'property-dashboard',
+    '/admin/property/listings': 'property-listings',
+    '/admin/property/applications': 'property-applications',
+    '/admin/property/purchases': 'property-purchases',
+    '/admin/property/payments': 'property-payments',
+    '/admin/property/financing': 'property-financing',
+    '/admin/property/media': 'property-media',
+    '/admin/property/reports': 'property-reports',
+  };
+  if (propertyOperations[pathname.replace(/\/$/, '')]) return propertyOperations[pathname.replace(/\/$/, '')];
   if (pathname.match(/^\/admin\/offer-letters\/templates\/create\/?$/) || pathname.match(/^\/admin\/offer-letters\/create\/?$/)) return 'offer-letter-template-create';
   if (pathname.match(/^\/admin\/offer-letters\/templates\/\d+\/edit\/?$/) || pathname.match(/^\/admin\/offer-letters\/\d+\/edit\/?$/)) return 'offer-letter-template-edit';
   if (pathname.match(/^\/admin\/offer-letters\/templates\/?$/)) return 'offer-letter-templates';
@@ -411,6 +471,34 @@ const pathForRoute = (
   if (route === 'admin' && options?.adminSection === 'administrator-create') path = '/admin/administrators/create';
   if (route === 'admin' && options?.adminSection === 'roles-permissions') path = '/admin/roles';
   if (route === 'admin' && options?.adminSection === 'module-management') path = '/admin/settings/modules/module-management';
+  const thriftPath: Partial<Record<AdminSection, string>> = {
+    'thrift-dashboard': '/admin/thrift',
+    'thrift-packages': '/admin/thrift/packages',
+    'thrift-individual': '/admin/thrift/individual',
+    'thrift-groups': '/admin/thrift/groups',
+    'thrift-members': '/admin/thrift/members',
+    'thrift-enrolment': '/admin/thrift/enrol',
+    'thrift-schedule': '/admin/thrift/schedule',
+    'thrift-contributions': '/admin/thrift/contributions',
+    'thrift-outstanding': '/admin/thrift/outstanding',
+    'thrift-payouts': '/admin/thrift/payouts',
+    'thrift-completed': '/admin/thrift/completed',
+    'thrift-reports': '/admin/thrift/reports',
+    'thrift-settings': '/admin/thrift/settings',
+  };
+  if (route === 'admin' && options?.adminSection && thriftPath[options.adminSection]) path = thriftPath[options.adminSection]!;
+  const propertyPath: Partial<Record<AdminSection, string>> = {
+    property: '/admin/property',
+    'property-dashboard': '/admin/property',
+    'property-listings': '/admin/property/listings',
+    'property-applications': '/admin/property/applications',
+    'property-purchases': '/admin/property/purchases',
+    'property-payments': '/admin/property/payments',
+    'property-financing': '/admin/property/financing',
+    'property-media': '/admin/property/media',
+    'property-reports': '/admin/property/reports',
+  };
+  if (route === 'admin' && options?.adminSection && propertyPath[options.adminSection]) path = propertyPath[options.adminSection]!;
   if (route === 'dashboard' && options?.customerSection) {
     const section = options.customerSection;
     if (section === 'loan-overview' || section === 'loans') path = '/customer/loans';
@@ -428,12 +516,14 @@ const pathForRoute = (
     if (section === 'loan-history') path = '/customer/loan-history';
     if (section === 'settled-loans') path = '/customer/settled-loans';
     if (section === 'kyc') path = '/customer/kyc';
+    if (CUSTOMER_SECTION_PATHS[section]) path = CUSTOMER_SECTION_PATHS[section]!;
   }
   if (route === 'dashboard' && options?.customerSection && options.customerSection !== 'dashboard') {
     const loanSections: CustomerSection[] = ['loan-overview', 'loan-products', 'loan-product-detail', 'loan-apply', 'loan-applications', 'loan-application-detail', 'offer-letters', 'offer-detail', 'active-loans', 'active-loan-detail', 'repayment-schedule', 'repayment-history', 'loan-history', 'settled-loans'];
-    if (options.customerSection !== 'kyc' && !loanSections.includes(options.customerSection)) path = `${path}/${options.customerSection}`;
+    const hasDedicatedCustomerPath = Boolean(CUSTOMER_SECTION_PATHS[options.customerSection]);
+    if (options.customerSection !== 'kyc' && !loanSections.includes(options.customerSection) && !hasDedicatedCustomerPath) path = `${path}/${options.customerSection}`;
   }
-  const hasDedicatedAdminPath = route === 'admin' && (Boolean(options?.adminLoanProductId) || options?.adminSection === 'loan-product-create' || Boolean(options?.adminLoanApplicationId) || Boolean(options?.adminLoanId) || options?.adminSection === 'offer-letter-template-create' || Boolean(options?.adminOfferLetterTemplateId) || Boolean(options?.adminKycCustomerId) || options?.adminSection === 'kyc-settings' || options?.adminSection === 'kyc-reports' || options?.adminSection === 'accounting-settings' || options?.adminSection === 'administrators' || options?.adminSection === 'administrator-create' || options?.adminSection === 'roles-permissions');
+  const hasDedicatedAdminPath = route === 'admin' && (Boolean(options?.adminLoanProductId) || options?.adminSection === 'loan-product-create' || Boolean(options?.adminLoanApplicationId) || Boolean(options?.adminLoanId) || options?.adminSection === 'offer-letter-template-create' || Boolean(options?.adminOfferLetterTemplateId) || Boolean(options?.adminKycCustomerId) || options?.adminSection === 'kyc-settings' || options?.adminSection === 'kyc-reports' || options?.adminSection === 'accounting-settings' || options?.adminSection === 'administrators' || options?.adminSection === 'administrator-create' || options?.adminSection === 'roles-permissions' || Boolean(options?.adminSection && thriftPath[options.adminSection]) || Boolean(options?.adminSection && propertyPath[options.adminSection]));
   if (route === 'admin' && options?.adminSection && options.adminSection !== 'dashboard' && !hasDedicatedAdminPath && !creditConfigPath[options.adminSection] && !collectionPath[options.adminSection]) {
     path = `${path}/${options.adminSection}`;
   }
@@ -631,6 +721,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  // Migrate bookmarks and browser URLs created by the old dashboard-prefixed
+  // customer links to the canonical customer paths without losing a thrift
+  // account id.
+  useEffect(() => {
+    const pathname = window.location.pathname;
+    if (!pathname.startsWith('/dashboard/')) return;
+    const parsed = customerLoanPathFromPath(pathname);
+    if (parsed.section === 'dashboard') return;
+    const canonical = /^\/dashboard\/thrift\/accounts\/\d+\/?$/.test(pathname)
+      ? pathname.replace(/^\/dashboard/, '/customer')
+      : pathForRoute('dashboard', {
+        customerSection: parsed.section,
+        customerProductId: parsed.productId,
+        customerApplicationId: parsed.applicationId,
+        customerLoanId: parsed.loanId,
+      });
+    if (canonical !== pathname) window.history.replaceState({}, '', canonical);
   }, []);
 
   const resolvedTheme: 'light' | 'dark' = useMemo(() => {

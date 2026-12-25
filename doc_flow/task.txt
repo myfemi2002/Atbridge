@@ -1,0 +1,38 @@
+Customer Side
+
+MAIN
+
+Dashboard
+My Accounts
+Transactions
+
+FINANCIAL SERVICES
+Savings
+Thrift Contributions
+
+Loans
+Loan Centre
+Available Products
+My Applications
+Offer Letters
+Active Loans
+Repayment Schedule
+Repayment History
+Loan History
+Settled Loans
+Property Financing
+
+
+PAYMENTS
+Fund Account
+Withdraw Money
+Send Money
+Bill Payments
+Beneficiaries
+
+
+ACCOUNT
+Statements
+KYC Verification
+Security Settings
+Help and Support

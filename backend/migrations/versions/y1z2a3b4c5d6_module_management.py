@@ -13,6 +13,13 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    # The application historically used SQLAlchemy create_all during startup.
+    # On databases created that way, Alembic can still point at the previous
+    # revision even though these tables already exist. Mark this migration as
+    # applied without destroying or recreating those tables.
+    existing_tables = set(sa.inspect(op.get_bind()).get_table_names())
+    if {"modules", "module_dependencies", "module_history"}.issubset(existing_tables):
+        return
     op.create_table(
         "modules",
         sa.Column("id", sa.Integer(), primary_key=True),

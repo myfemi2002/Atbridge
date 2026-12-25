@@ -1370,6 +1370,208 @@ class CreditAssessmentTemplateAssignment(Base):
     __table_args__ = (UniqueConstraint("template_id", "product_id", "category_id", name="uq_credit_assessment_template_assignment"),)
 
 
+class ThriftPackage(Base):
+    __tablename__ = "thrift_packages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default="")
+    thrift_type: Mapped[str] = mapped_column(String(20), index=True)
+    default_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    allow_custom_amount: Mapped[bool] = mapped_column(Boolean, default=False)
+    minimum_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    maximum_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    frequency: Mapped[str] = mapped_column(String(20), default="monthly")
+    contribution_periods: Mapped[int] = mapped_column(Integer, default=1)
+    participant_capacity: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    automatic_group_creation: Mapped[bool] = mapped_column(Boolean, default=True)
+    service_charge_percent: Mapped[Decimal] = mapped_column(Numeric(8, 4), default=Decimal("0"))
+    grace_period_days: Mapped[int] = mapped_column(Integer, default=0)
+    enrolment_mode: Mapped[str] = mapped_column(String(24), default="automatic")
+    branch: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    registration_open: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    registration_close: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    rotation_start_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    payment_methods_json: Mapped[str] = mapped_column(Text, default="[]")
+    eligibility_json: Mapped[str] = mapped_column(Text, default="{}")
+    terms: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(24), default="draft", index=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class ThriftPackageVersion(Base):
+    __tablename__ = "thrift_package_versions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    package_id: Mapped[int] = mapped_column(ForeignKey("thrift_packages.id", ondelete="CASCADE"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    snapshot_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (UniqueConstraint("package_id", "version", name="uq_thrift_package_version"),)
+
+
+class ThriftRotationGroup(Base):
+    __tablename__ = "thrift_rotation_groups"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    package_id: Mapped[int] = mapped_column(ForeignKey("thrift_packages.id", ondelete="RESTRICT"), index=True)
+    package_version: Mapped[int] = mapped_column(Integer, default=1)
+    branch: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    capacity: Mapped[int] = mapped_column(Integer)
+    contribution_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    frequency: Mapped[str] = mapped_column(String(20), default="monthly")
+    registration_close: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    start_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="open_for_enrolment", index=True)
+    allocation_status: Mapped[str] = mapped_column(String(24), default="pending", index=True)
+    allocation_locked: Mapped[bool] = mapped_column(Boolean, default=False)
+    auto_created: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class ThriftAccount(Base):
+    __tablename__ = "thrift_accounts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    package_id: Mapped[int] = mapped_column(ForeignKey("thrift_packages.id", ondelete="RESTRICT"), index=True)
+    package_version: Mapped[int] = mapped_column(Integer, default=1)
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("thrift_rotation_groups.id", ondelete="SET NULL"), nullable=True, index=True)
+    thrift_type: Mapped[str] = mapped_column(String(20), index=True)
+    contribution_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    frequency: Mapped[str] = mapped_column(String(20), default="monthly")
+    contribution_periods: Mapped[int] = mapped_column(Integer, default=1)
+    target_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    start_date: Mapped[str] = mapped_column(String(10), index=True)
+    maturity_date: Mapped[str] = mapped_column(String(10), index=True)
+    status: Mapped[str] = mapped_column(String(24), default="active", index=True)
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    collection_agent_id: Mapped[int | None] = mapped_column(ForeignKey("collection_agent_profiles.id", ondelete="SET NULL"), nullable=True, index=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class ThriftGroupMember(Base):
+    __tablename__ = "thrift_group_members"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    group_id: Mapped[int] = mapped_column(ForeignKey("thrift_rotation_groups.id", ondelete="CASCADE"), index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("thrift_accounts.id", ondelete="RESTRICT"), unique=True, index=True)
+    status: Mapped[str] = mapped_column(String(24), default="confirmed", index=True)
+    payout_position: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    __table_args__ = (
+        UniqueConstraint("group_id", "customer_id", name="uq_thrift_group_customer"),
+        UniqueConstraint("group_id", "payout_position", name="uq_thrift_group_position"),
+    )
+
+
+class ThriftContributionSchedule(Base):
+    __tablename__ = "thrift_contribution_schedules"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("thrift_accounts.id", ondelete="CASCADE"), index=True)
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("thrift_rotation_groups.id", ondelete="SET NULL"), nullable=True, index=True)
+    period_number: Mapped[int] = mapped_column(Integer)
+    rotation_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    expected_date: Mapped[str] = mapped_column(String(10), index=True)
+    expected_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    verified_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    status: Mapped[str] = mapped_column(String(24), default="upcoming", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (UniqueConstraint("account_id", "period_number", name="uq_thrift_schedule_account_period"),)
+
+
+class ThriftContribution(Base):
+    __tablename__ = "thrift_contributions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    idempotency_key: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("thrift_accounts.id", ondelete="RESTRICT"), index=True)
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("thrift_rotation_groups.id", ondelete="SET NULL"), nullable=True, index=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    payment_date: Mapped[str] = mapped_column(String(10), index=True)
+    payment_method: Mapped[str] = mapped_column(String(30), default="cash")
+    transaction_reference: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    supporting_evidence: Mapped[str | None] = mapped_column(Text, nullable=True)
+    collection_agent_id: Mapped[int | None] = mapped_column(ForeignKey("collection_agent_profiles.id", ondelete="SET NULL"), nullable=True)
+    recorded_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    verification_status: Mapped[str] = mapped_column(String(24), default="pending", index=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    verified_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reversed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    __table_args__ = (CheckConstraint("amount > 0", name="ck_thrift_contribution_positive"),)
+
+
+class ThriftContributionAllocation(Base):
+    __tablename__ = "thrift_contribution_allocations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    contribution_id: Mapped[int] = mapped_column(ForeignKey("thrift_contributions.id", ondelete="RESTRICT"), index=True)
+    schedule_id: Mapped[int] = mapped_column(ForeignKey("thrift_contribution_schedules.id", ondelete="RESTRICT"), index=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (UniqueConstraint("contribution_id", "schedule_id", name="uq_thrift_contribution_schedule_allocation"),)
+
+
+class ThriftRotationSchedule(Base):
+    __tablename__ = "thrift_rotation_schedules"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    group_id: Mapped[int] = mapped_column(ForeignKey("thrift_rotation_groups.id", ondelete="CASCADE"), index=True)
+    rotation_number: Mapped[int] = mapped_column(Integer)
+    period_start: Mapped[str] = mapped_column(String(10))
+    due_date: Mapped[str] = mapped_column(String(10))
+    payout_date: Mapped[str] = mapped_column(String(10))
+    recipient_member_id: Mapped[int] = mapped_column(ForeignKey("thrift_group_members.id", ondelete="RESTRICT"))
+    expected_per_member: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    expected_gross: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    verified_group_collection: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    outstanding_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    status: Mapped[str] = mapped_column(String(32), default="upcoming", index=True)
+    payout_status: Mapped[str] = mapped_column(String(24), default="pending", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (UniqueConstraint("group_id", "rotation_number", name="uq_thrift_rotation_number"),)
+
+
+class ThriftPayout(Base):
+    __tablename__ = "thrift_payouts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("thrift_accounts.id", ondelete="RESTRICT"), index=True)
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("thrift_rotation_groups.id", ondelete="SET NULL"), nullable=True, index=True)
+    rotation_schedule_id: Mapped[int | None] = mapped_column(ForeignKey("thrift_rotation_schedules.id", ondelete="SET NULL"), nullable=True, unique=True)
+    gross_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    service_charge: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    net_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    status: Mapped[str] = mapped_column(String(24), default="pending", index=True)
+    approved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    confirmed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class ThriftDefaultRecord(Base):
+    __tablename__ = "thrift_default_records"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("thrift_accounts.id", ondelete="RESTRICT"), index=True)
+    schedule_id: Mapped[int | None] = mapped_column(ForeignKey("thrift_contribution_schedules.id", ondelete="SET NULL"), nullable=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    status: Mapped[str] = mapped_column(String(24), default="open", index=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class CreditAssessment(Base):
     __tablename__ = "credit_assessments"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -1436,3 +1638,173 @@ class ThemeSetting(Base):
     dark_json: Mapped[str] = mapped_column(Text, default="{}")
     published: Mapped[bool] = mapped_column(Boolean, default=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class Property(Base):
+    __tablename__ = "properties"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    title: Mapped[str] = mapped_column(String(180))
+    description: Mapped[str] = mapped_column(Text, default="")
+    category: Mapped[str] = mapped_column(String(40), default="residential", index=True)
+    status: Mapped[str] = mapped_column(String(32), default="draft", index=True)
+    location: Mapped[str] = mapped_column(String(240), default="")
+    city: Mapped[str] = mapped_column(String(80), default="")
+    state: Mapped[str] = mapped_column(String(80), default="")
+    price: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    deposit_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal("20"))
+    duration_months: Mapped[int] = mapped_column(Integer, default=12)
+    image_url: Mapped[str] = mapped_column(String(1000), default="")
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    verified_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class PropertyMedia(Base):
+    __tablename__ = "property_media"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    property_id: Mapped[int] = mapped_column(ForeignKey("properties.id", ondelete="CASCADE"), index=True)
+    media_type: Mapped[str] = mapped_column(String(24), default="image")
+    category: Mapped[str] = mapped_column(String(40), default="other", index=True)
+    url: Mapped[str] = mapped_column(String(1000))
+    title: Mapped[str] = mapped_column(String(180), default="")
+    caption: Mapped[str] = mapped_column(String(500), default="")
+    alt_text: Mapped[str] = mapped_column(String(240), default="")
+    is_cover: Mapped[bool] = mapped_column(Boolean, default=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PropertyApplication(Base):
+    __tablename__ = "property_applications"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    property_id: Mapped[int] = mapped_column(ForeignKey("properties.id", ondelete="RESTRICT"), index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    loan_product_id: Mapped[int | None] = mapped_column(ForeignKey("loan_products.id", ondelete="SET NULL"), nullable=True, index=True)
+    loan_application_id: Mapped[int | None] = mapped_column(ForeignKey("loan_applications.id", ondelete="SET NULL"), nullable=True, index=True)
+    purchase_model: Mapped[str] = mapped_column(String(24), default="instalment")
+    proposed_price: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    initial_deposit: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    status: Mapped[str] = mapped_column(String(32), default="submitted", index=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class PropertyPurchase(Base):
+    __tablename__ = "property_purchases"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    property_id: Mapped[int] = mapped_column(ForeignKey("properties.id", ondelete="RESTRICT"), index=True)
+    application_id: Mapped[int | None] = mapped_column(ForeignKey("property_applications.id", ondelete="SET NULL"), nullable=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    purchase_model: Mapped[str] = mapped_column(String(24), default="instalment")
+    agreed_price: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    initial_deposit: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    status: Mapped[str] = mapped_column(String(32), default="reserved", index=True)
+    reservation_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    loan_application_id: Mapped[int | None] = mapped_column(ForeignKey("loan_applications.id", ondelete="SET NULL"), nullable=True, index=True)
+    documents_issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    handover_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finalised_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    finalised_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sale_reference: Mapped[str | None] = mapped_column(String(40), unique=True, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class PropertyFinancingOption(Base):
+    __tablename__ = "property_financing_options"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    property_id: Mapped[int] = mapped_column(ForeignKey("properties.id", ondelete="CASCADE"), index=True)
+    loan_product_id: Mapped[int] = mapped_column(ForeignKey("loan_products.id", ondelete="RESTRICT"), index=True)
+    minimum_deposit: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    maximum_financing: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    minimum_term_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    maximum_term_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    required_documents_json: Mapped[str] = mapped_column(Text, default="[]")
+    active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    __table_args__ = (UniqueConstraint("property_id", "loan_product_id", name="uq_property_financing_option"),)
+
+
+class PropertyFundingAllocation(Base):
+    __tablename__ = "property_funding_allocations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    purchase_id: Mapped[int] = mapped_column(ForeignKey("property_purchases.id", ondelete="RESTRICT"), index=True)
+    loan_id: Mapped[int] = mapped_column(ForeignKey("loans.id", ondelete="RESTRICT"), index=True)
+    disbursement_id: Mapped[int] = mapped_column(ForeignKey("disbursements.id", ondelete="RESTRICT"), unique=True, index=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    status: Mapped[str] = mapped_column(String(24), default="verified", index=True)
+    allocated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class PropertyPayment(Base):
+    __tablename__ = "property_payments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    purchase_id: Mapped[int] = mapped_column(ForeignKey("property_purchases.id", ondelete="RESTRICT"), index=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    payment_method: Mapped[str] = mapped_column(String(24), default="transfer")
+    transaction_reference: Mapped[str | None] = mapped_column(String(120), unique=True, nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(120), unique=True, nullable=True)
+    evidence_url: Mapped[str] = mapped_column(String(1000), default="")
+    payment_date: Mapped[str] = mapped_column(String(10), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(24), default="pending", index=True)
+    recorded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    verified_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    receipt_reference: Mapped[str | None] = mapped_column(String(60), unique=True, nullable=True)
+    reversed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reversal_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class PropertyDocument(Base):
+    __tablename__ = "property_documents"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    purchase_id: Mapped[int] = mapped_column(ForeignKey("property_purchases.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(180))
+    document_type: Mapped[str] = mapped_column(String(40), default="agreement")
+    url: Mapped[str] = mapped_column(String(1000), default="")
+    customer_visible: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(24), default="draft", index=True)
+    approved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PropertyInstalmentSchedule(Base):
+    __tablename__ = "property_instalment_schedules"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    purchase_id: Mapped[int] = mapped_column(ForeignKey("property_purchases.id", ondelete="CASCADE"), index=True)
+    installment_number: Mapped[int] = mapped_column(Integer)
+    due_date: Mapped[str] = mapped_column(String(10))
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    status: Mapped[str] = mapped_column(String(24), default="upcoming", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PropertyHandover(Base):
+    __tablename__ = "property_handovers"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    purchase_id: Mapped[int] = mapped_column(ForeignKey("property_purchases.id", ondelete="CASCADE"), unique=True, index=True)
+    status: Mapped[str] = mapped_column(String(24), default="pending", index=True)
+    checklist_json: Mapped[str] = mapped_column(Text, default="{}")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    completed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

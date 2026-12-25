@@ -23,7 +23,7 @@ from .accounting_controls import accounting_readiness, journal_integrity, trial_
 from .db import Base, SessionLocal, engine, get_db
 from .dependencies import current_session, current_user, has_permission, require_csrf, require_permissions, require_roles, user_permission_codes
 from .finance import build_schedule, ledger_accounts, money, post_balanced_entry, quote
-from .models import AccountingMapping, AccountingPeriod, AgentRemittance, AuditEvent, BankAccount, BankReference, BankStatementImport, BankStatementTransaction, CollectionAgentProfile, CollectionAssignment, CollateralReleaseRequest, ContactSubmission, CreditAssessment, CreditAssessmentCategory, CreditAssessmentPolicyConfig, CreditAssessmentReview, CreditAssessmentTemplate, CreditAssessmentTemplateAssignment, CustomerConsent, CustomerDocument, CustomerGuarantor, CustomerNextOfKin, CustomerProfile, Department, Disbursement, EmployerRemittance, EmploymentCategory, InterestAdjustment, JournalEntry, JournalLine, KycExternalVerification, KycInformationRequest, KycRequirement, KycRequirementVersion, KycReview, KycReviewCheck, KycReviewHistory, LedgerAccount, Loan, LoanApplication, LoanApplicationCorrection, LoanApplicationDraft, LoanApplicationStatusHistory, LoanInstallment, LoanOffer, LoanOfferAcceptedDocument, LoanOfferAcceptance, LoanOfferDocument, LoanProduct, LoanProductConfiguration, LoanProductVersion, LoanSettlement, Notification, OfferLetterTemplate, OfferLetterTemplateProduct, OfferLetterTemplateVersion, OnboardingProgress, OnboardingSubmission, PasswordResetToken, Permission, RecoveryActivity, RecoveryCase, RecoveryPromise, ReferenceLocalGovernment, ReferenceState, RefundRequest, Repayment, RepaymentAllocation, RepaymentImport, RepaymentImportRow, RepaymentReconciliation, RepaymentSetting, ReconciliationMatch, Role, RolePermission, SessionRecord, SettlementDocument, SettlementPolicy, SettlementQuotation, SettlementRequest, StaffProfile, ThemeSetting, UnappliedCredit, User, UserRole
+from .models import AccountingMapping, AccountingPeriod, AgentRemittance, AuditEvent, BankAccount, BankReference, BankStatementImport, BankStatementTransaction, CollectionAgentProfile, CollectionAssignment, CollateralReleaseRequest, ContactSubmission, CreditAssessment, CreditAssessmentCategory, CreditAssessmentPolicyConfig, CreditAssessmentReview, CreditAssessmentTemplate, CreditAssessmentTemplateAssignment, CustomerConsent, CustomerDocument, CustomerGuarantor, CustomerNextOfKin, CustomerProfile, Department, Disbursement, EmployerRemittance, EmploymentCategory, InterestAdjustment, JournalEntry, JournalLine, KycExternalVerification, KycInformationRequest, KycRequirement, KycRequirementVersion, KycReview, KycReviewCheck, KycReviewHistory, LedgerAccount, Loan, LoanApplication, LoanApplicationCorrection, LoanApplicationDraft, LoanApplicationStatusHistory, LoanInstallment, LoanOffer, LoanOfferAcceptedDocument, LoanOfferAcceptance, LoanOfferDocument, LoanProduct, LoanProductConfiguration, LoanProductVersion, LoanSettlement, Notification, OfferLetterTemplate, OfferLetterTemplateProduct, OfferLetterTemplateVersion, OnboardingProgress, OnboardingSubmission, PasswordResetToken, Permission, PropertyFundingAllocation, PropertyPayment, PropertyPurchase, RecoveryActivity, RecoveryCase, RecoveryPromise, ReferenceLocalGovernment, ReferenceState, RefundRequest, Repayment, RepaymentAllocation, RepaymentImport, RepaymentImportRow, RepaymentReconciliation, RepaymentSetting, ReconciliationMatch, Role, RolePermission, SessionRecord, SettlementDocument, SettlementPolicy, SettlementQuotation, SettlementRequest, StaffProfile, ThemeSetting, UnappliedCredit, User, UserRole
 from .privacy import encrypt_field, lookup_digest
 from .offer_letters import generate_accepted_offer_document, generate_offer_document, render_offer_template_preview
 from .offer_letter_templates import ALLOWED_VARIABLES, DEFAULT_MASTER_HTML, content_hash, html_to_text, sanitize_html
@@ -34,6 +34,8 @@ from .security import hash_password, new_reset_token, new_session_values, token_
 from .credit_assessment import assessment_payload, render_credit_assessment_pdf, run_credit_assessment, seed_credit_reference_data
 from .models import Module, ModuleDependency, ModuleHistory
 from .module_management import availability, ensure_module_enabled, module_snapshot, operational_for_portal, seed_modules, update_module
+from .thrift import router as thrift_router
+from .property import router as property_router
 from .schemas import ModuleAvailabilityOut, ModuleBulkUpdateIn, ModuleHistoryOut, ModuleOut, ModuleUpdateIn
 
 settings = get_settings()
@@ -218,6 +220,31 @@ PERMISSION_SEED = (
     ("accounting.reports.view", "View financial reports", "accounting"),
     ("accounting.reports.export", "Export financial reports", "accounting"),
     ("accounting.audit.view", "View accounting audit history", "accounting"),
+    ("thrift.view", "View thrift management", "thrift"),
+    ("thrift.packages.view", "View thrift packages", "thrift"),
+    ("thrift.packages.manage", "Manage thrift packages", "thrift"),
+    ("thrift.groups.view", "View rotation groups", "thrift"),
+    ("thrift.groups.manage", "Manage rotation groups and allocation", "thrift"),
+    ("thrift.members.manage", "Manage thrift members", "thrift"),
+    ("thrift.accounts.view", "View thrift accounts", "thrift"),
+    ("thrift.enrol", "Enrol thrift members", "thrift"),
+    ("thrift.contributions.view", "View thrift contributions", "thrift"),
+    ("thrift.contributions.record", "Record thrift contributions", "thrift"),
+    ("thrift.contributions.verify", "Verify thrift contributions", "thrift"),
+    ("thrift.payouts.view", "View thrift payouts", "thrift"),
+    ("thrift.payouts.approve", "Approve thrift payouts", "thrift"),
+    ("thrift.payouts.confirm", "Confirm thrift payouts", "thrift"),
+    ("thrift.reports.view", "View thrift reports", "thrift"),
+    ("thrift.settings.manage", "Manage thrift settings", "thrift"),
+    ("property.applications.review", "Review property applications", "property"),
+    ("property.media.manage", "Manage property media", "property"),
+    ("property.financing.manage", "Configure property financing", "property"),
+    ("property.reports.view", "View property reports", "property"),
+    ("property.payments.record", "Record property payments", "property"),
+    ("property.payments.verify", "Verify property payments", "property"),
+    ("property.documents.manage", "Manage property documents", "property"),
+    ("property.handover.complete", "Complete property handover", "property"),
+    ("property.sale.finalise", "Finalise property sale", "property"),
 )
 
 
@@ -263,7 +290,7 @@ def seed_access_control() -> None:
             if code == "super_admin":
                 allowed = all_permissions
             elif code == "administrator":
-                allowed = [item for item in all_permissions if item.module in {"customers", "kyc", "staff", "administration", "loan_products", "applications", "loan_approvals", "loan_offers", "loan_disbursements", "credit_assessment", "active_loans", "interest_adjustments", "repayments", "loan_recovery", "settled_loans", "accounting"}]
+                allowed = [item for item in all_permissions if item.module in {"customers", "kyc", "staff", "administration", "loan_products", "applications", "loan_approvals", "loan_offers", "loan_disbursements", "credit_assessment", "active_loans", "interest_adjustments", "repayments", "loan_recovery", "settled_loans", "accounting", "thrift", "property"}]
             elif code == "management":
                 allowed = [item for item in all_permissions if item.code.endswith(".view") or item.module in {"customers", "applications"}]
             elif code == "loan_officer":
@@ -291,7 +318,7 @@ def seed_access_control() -> None:
             elif code == "collection_officer":
                 allowed = [item for item in all_permissions if item.code.startswith("collections.")]
             elif code == "finance_officer":
-                allowed = [item for item in all_permissions if item.module in {"repayments", "active_loans", "loan_disbursements", "accounting"} or item.code in {"collections.remittances.view", "collections.remittances.verify", "collections.remittances.reject", "collections.remittances.reconcile", "collections.reports.view", "collections.reports.export"}]
+                allowed = [item for item in all_permissions if item.module in {"repayments", "active_loans", "loan_disbursements", "accounting", "property"} or item.code in {"collections.remittances.view", "collections.remittances.verify", "collections.remittances.reject", "collections.remittances.reconcile", "collections.reports.view", "collections.reports.export"}]
             elif code == "auditor":
                 allowed = [item for item in all_permissions if item.code.endswith(".view") or item.code in {"collections.history.view", "collections.receipts.view", "collections.reports.view"}]
             elif code in {"branch_manager", "operations_officer"}:
@@ -556,12 +583,31 @@ def ensure_repayment_schema() -> None:
                     connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}"))
 
 
+def ensure_thrift_schema() -> None:
+    """Bring forward additive thrift columns for existing SQLite smoke databases.
+
+    ``Base.metadata.create_all`` creates missing tables but does not alter an
+    already-created table.  Local development databases can therefore predate
+    a model field even though the thrift tables themselves are present.  Keep
+    this repair additive and data-preserving; PostgreSQL installations should
+    receive the same change through the Alembic migration.
+    """
+    if "thrift_packages" not in inspect(engine).get_table_names():
+        return
+    columns = {column["name"] for column in inspect(engine).get_columns("thrift_packages")}
+    if "automatic_group_creation" in columns:
+        return
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE thrift_packages ADD COLUMN automatic_group_creation BOOLEAN NOT NULL DEFAULT TRUE"))
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     if settings.app_env == "development":
         Base.metadata.create_all(bind=engine)
         ensure_application_assignment_columns()
         ensure_repayment_schema()
+        ensure_thrift_schema()
         seed_reference_data()
         seed_access_control()
         db = SessionLocal()
@@ -581,6 +627,8 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings.origins, allow_credentials=True, allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"], allow_headers=["Content-Type", "X-CSRF-Token"], expose_headers=["X-CSRF-Token"])
+app.include_router(thrift_router)
+app.include_router(property_router)
 
 
 def audit(db: Session, actor_id: int | None, action: str, entity_type: str, entity_id: str | None = None, details: str = "") -> None:
@@ -3996,13 +4044,16 @@ def disburse_application(application_id: int, payload: DisbursementIn, auth=Depe
     _, user = auth
     require_roles("super_admin", "administrator", "accountant")(user)
     ensure_module_enabled(db, user, "loan-disbursements", "admin")
-    application = db.get(LoanApplication, application_id)
+    # Serialize disbursement attempts for the application. This prevents two
+    # concurrent requests from both passing the pre-disbursement checks before
+    # the unique loan/application constraint is reached.
+    application = db.scalar(select(LoanApplication).where(LoanApplication.id == application_id).with_for_update())
     if not application or application.status != "offer_accepted":
         raise HTTPException(status_code=409, detail="Disbursement requires an accepted offer")
-    existing_disbursement = db.scalar(select(Disbursement).where(Disbursement.idempotency_key == payload.idempotency_key))
+    existing_disbursement = db.scalar(select(Disbursement).where(Disbursement.idempotency_key == payload.idempotency_key).with_for_update())
     if existing_disbursement:
         return db.get(Loan, existing_disbursement.loan_id)
-    existing_loan = db.scalar(select(Loan).where(Loan.application_id == application_id))
+    existing_loan = db.scalar(select(Loan).where(Loan.application_id == application_id).with_for_update())
     if existing_loan:
         raise HTTPException(status_code=409, detail="Application has already been disbursed")
     offer = current_offer(db, application_id, ("accepted",))
@@ -4024,7 +4075,16 @@ def disburse_application(application_id: int, payload: DisbursementIn, auth=Depe
     db.add_all(build_schedule(loan.id, date.today(), terms))
     accounts = ledger_accounts(db)
     _post_financial_entry(db, source_type="disbursement", source_id=str(loan.id), description=f"Loan disbursement {loan.reference}", actor_id=user.id, lines=[(accounts["loan_receivable"], loan.principal, Decimal("0"), loan.id), (accounts["cash"], Decimal("0"), loan.principal, loan.id)])
-    db.add(Disbursement(loan_id=loan.id, reference=f"DSB-{secrets.token_hex(6).upper()}", idempotency_key=payload.idempotency_key, amount=loan.principal, recorded_by_id=user.id))
+    disbursement = Disbursement(loan_id=loan.id, reference=f"DSB-{secrets.token_hex(6).upper()}", idempotency_key=payload.idempotency_key, amount=loan.principal, recorded_by_id=user.id)
+    db.add(disbursement)
+    db.flush()
+    property_purchase = db.scalar(select(PropertyPurchase).where(PropertyPurchase.loan_application_id == application.id, PropertyPurchase.status.in_(("reserved", "payment_in_progress", "fully_paid"))))
+    if property_purchase and not db.scalar(select(PropertyFundingAllocation.id).where(PropertyFundingAllocation.disbursement_id == disbursement.id)):
+        verified_customer_funding = db.scalar(select(func.coalesce(func.sum(PropertyPayment.amount), 0)).where(PropertyPayment.purchase_id == property_purchase.id, PropertyPayment.status == "verified")) or Decimal("0")
+        verified_loan_funding = db.scalar(select(func.coalesce(func.sum(PropertyFundingAllocation.amount), 0)).where(PropertyFundingAllocation.purchase_id == property_purchase.id, PropertyFundingAllocation.status == "verified")) or Decimal("0")
+        allocation_amount = min(loan.principal, max(Decimal("0"), property_purchase.agreed_price - verified_customer_funding - verified_loan_funding))
+        if allocation_amount > 0:
+            db.add(PropertyFundingAllocation(purchase_id=property_purchase.id, loan_id=loan.id, disbursement_id=disbursement.id, amount=allocation_amount, allocated_by_id=user.id))
     application.status = "disbursed"
     audit(db, user.id, "loan.disbursed", "loan", str(loan.id))
     db.commit()
@@ -4505,7 +4565,7 @@ def search_repayment_loans(q: str = "", user: User = Depends(current_user), db: 
         customer = db.get(User, loan.customer_id)
         profile = db.scalar(select(CustomerProfile).where(CustomerProfile.user_id == loan.customer_id))
         product = db.get(LoanProduct, loan.product_id)
-        haystack = " ".join([loan.reference, customer.email if customer else "", customer.phone if customer else "", f"{customer.first_name} {customer.last_name}" if customer else "", profile.customer_reference if profile and profile.customer_reference else "", product.name if product else ""]).lower()
+        haystack = " ".join([loan.reference, customer.email if customer else "", customer.phone if customer and customer.phone else "", f"{customer.first_name} {customer.last_name}" if customer else "", profile.customer_reference if profile and profile.customer_reference else "", product.name if product else ""]).lower()
         if query and query not in haystack: continue
         due_rows = []
         overdue = Decimal("0")

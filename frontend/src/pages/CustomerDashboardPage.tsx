@@ -1,5 +1,6 @@
 ﻿import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { CustomerThriftPage } from './CustomerThriftPage';
 import { useEffect } from 'react';
 import { formatNaira } from '../data/finserveData';
 import { ResilientImage } from '../components/ResilientImage';
@@ -7,6 +8,7 @@ import { CustomerSubViews } from '../components/CustomerSubViews';
 import { CustomerLoanCentrePages } from './CustomerLoanCentrePages';
 import { CustomerSection } from '../types';
 import { CustomerKycPage } from './CustomerKycPage';
+import { CustomerPropertyPage } from './CustomerPropertyPage';
 import { getOnboarding, logoutCustomer, OnboardingProgress } from '../lib/api';
 
 const onboardingStageLabel = (progress: OnboardingProgress | null) => {
@@ -172,7 +174,7 @@ export const CustomerDashboardPage: React.FC = () => {
       accounts: 'customer-accounts',
       transactions: 'customer-transactions',
       savings: 'savings-thrift',
-      thrift: 'savings-thrift',
+      thrift: 'thrift-management',
       property: 'property-financing',
       fund: 'customer-funding',
       withdraw: 'customer-withdrawals',
@@ -328,7 +330,7 @@ export const CustomerDashboardPage: React.FC = () => {
     accounts: 'customer-accounts',
     transactions: 'customer-transactions',
     savings: 'savings-thrift',
-    thrift: 'savings-thrift',
+    thrift: 'thrift-management',
     loans: 'loan-management',
     'loan-overview': 'loan-management',
     'loan-products': 'loan-products',
@@ -369,6 +371,7 @@ export const CustomerDashboardPage: React.FC = () => {
   const hasVisibleModule = (...moduleKeys: string[]) => moduleKeys.some(moduleAvailable);
   const showFinancialServices = hasVisibleModule(
     'savings-thrift',
+    'thrift-management',
     'property-financing',
   );
   const showPayments = hasVisibleModule(
@@ -525,7 +528,7 @@ export const CustomerDashboardPage: React.FC = () => {
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                   groups
                 </span>
-                {!sidebarCollapsed && <span>Thrift Contributions</span>}
+                {!sidebarCollapsed && <span>Thrift Management</span>}
               </button>
               <button
                 type="button"
@@ -870,6 +873,10 @@ export const CustomerDashboardPage: React.FC = () => {
                 />
               ) : customerSection === 'kyc' ? (
                 <CustomerKycPage />
+              ) : customerSection === 'thrift' ? (
+                <CustomerThriftPage />
+              ) : customerSection === 'property' ? (
+                <CustomerPropertyPage />
               ) : (
                 <CustomerSubViews
                   section={customerSection}
@@ -1651,25 +1658,23 @@ export const CustomerDashboardPage: React.FC = () => {
 
       {onboardingReminderOpen && onboardingProgress && !onboardingProgress.onboarding_submitted && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="presentation">
-          <section role="dialog" aria-modal="true" aria-labelledby="onboarding-reminder-title" className="fs-modal w-full max-w-lg rounded-xl border p-5 shadow-xl">
-            <div className="flex justify-end">
-              <button type="button" onClick={() => setOnboardingReminderOpen(false)} aria-label="Close onboarding reminder" className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <section role="dialog" aria-modal="true" aria-labelledby="onboarding-reminder-title" className="fs-modal relative max-h-[calc(100vh-2rem)] w-full max-w-2xl overflow-y-auto rounded-xl border p-4 shadow-xl sm:p-5">
+            <button type="button" onClick={() => setOnboardingReminderOpen(false)} aria-label="Close onboarding reminder" className="absolute right-4 top-4 rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
-              </button>
-            </div>
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-800">
+            </button>
+            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 sm:h-12 sm:w-12">
               <span className="material-symbols-outlined" aria-hidden="true">assignment</span>
             </div>
-            <h2 id="onboarding-reminder-title" className="mt-4 text-center font-title text-title-lg">{onboardingProgress.onboarding_status === 'ready_to_submit' ? 'Your information is ready' : "Let's complete your profile"}</h2>
-            <p className="mt-2 text-center text-sm text-slate-600 dark:text-slate-300">Complete your onboarding information to enable us to review your account and provide the financial services available to you.</p>
-            <div className="mt-5 rounded-lg bg-slate-50 p-4 dark:bg-slate-900">
+            <h2 id="onboarding-reminder-title" className="mt-3 pr-8 text-center font-title text-title-lg">{onboardingProgress.onboarding_status === 'ready_to_submit' ? 'Your information is ready' : "Let's complete your profile"}</h2>
+            <p className="mx-auto mt-2 max-w-xl text-center text-sm text-slate-600 dark:text-slate-300">Complete your onboarding information to enable us to review your account and provide the financial services available to you.</p>
+            <div className="mt-4 rounded-lg bg-slate-50 p-3 sm:p-4 dark:bg-slate-900">
               <div className="flex items-center justify-between text-sm font-semibold"><span>Profile completion</span><span className="text-emerald-700">{onboardingProgress.completion_percent}%</span></div>
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><div className="h-full rounded-full bg-emerald-700" style={{ width: `${onboardingProgress.completion_percent}%` }} /></div>
               <p className="mt-2 text-xs text-slate-500">{onboardingProgress.completed_steps.length} of 7 stages completed</p>
-              <div className="mt-3 divide-y divide-slate-200 dark:divide-slate-700">
+              <div className="mt-3 grid grid-cols-1 gap-x-4 sm:grid-cols-2">
                 {[...onboardingProgress.completed_steps, ...onboardingProgress.incomplete_steps].sort((a, b) => a.step - b.step).map((stage) => {
                   const complete = onboardingProgress.completed_steps.some((item) => item.step === stage.step);
-                  return <div key={stage.step} className="flex items-center justify-between gap-3 py-2 text-xs"><span className="flex items-center gap-2"><span className={`material-symbols-outlined text-[15px] ${complete ? 'text-emerald-600' : 'text-slate-400'}`} aria-hidden="true">{complete ? 'check_circle' : 'radio_button_unchecked'}</span>{stage.label}</span><span className={complete ? 'text-emerald-700' : 'text-slate-500'}>{complete ? 'Completed' : 'Outstanding'}</span></div>;
+                  return <div key={stage.step} className="flex items-center justify-between gap-3 border-t border-slate-200 py-1.5 text-xs dark:border-slate-700"><span className="flex min-w-0 items-center gap-2 text-left leading-4"><span className={`material-symbols-outlined shrink-0 text-[15px] ${complete ? 'text-emerald-600' : 'text-slate-400'}`} aria-hidden="true">{complete ? 'check_circle' : 'radio_button_unchecked'}</span><span>{stage.label}</span></span><span className={`shrink-0 ${complete ? 'text-emerald-700' : 'text-slate-500'}`}>{complete ? 'Completed' : 'Outstanding'}</span></div>;
                 })}
               </div>
             </div>

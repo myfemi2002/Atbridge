@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-24 - Individual and rotational thrift foundation
+
+### Added
+- Added separate `thrift-management` registry and permission scope, without folding thrift into Savings.
+- Added versioned packages, individual accounts, rotational groups, server-side random allocation, schedules, contribution verification, payouts and default records through additive migration `z2a3b4c5d6e7`.
+- Added admin and customer API routes plus first-pass admin/customer navigation and operational screens.
+- Added focused thrift lifecycle and allocation tests and operator documentation.
+
+### Verification
+- Thrift API tests: 2 passed.
+- Python compile, Alembic SQLite upgrade to head, frontend lint/typecheck and production build passed.
+- PostgreSQL validation, full browser UAT and institution-approved thrift accounting mappings remain pending.
+
 ## 2026-12-24 - Module management completion and regression audit
 
 ### Fixed
@@ -650,3 +663,30 @@ Record factual project changes in reverse chronological order. This is a documen
 - Added the responsive Super Admin Module Management screen at `/admin/settings/modules`; admin/customer shells now load availability and reject direct access to disabled modules.
 - Registered Interest Adjustment as disabled/partial to preserve historical control without exposing a non-operational placeholder.
 - Verification: `py -m pytest -q tests/test_module_management.py` -> 3 passed; frontend `npm.cmd run lint` -> passed; frontend `npm.cmd run build` -> passed with the existing large-chunk warning; Python compile -> passed. SQLite Alembic upgrade remains blocked by the earlier `c4e8b0a1d6f2` migration's SQLite constraint limitation; PostgreSQL and browser UAT remain outstanding.
+
+## 2026-12-25 - Property purchase lifecycle completion
+
+- Added property media records and authenticated media upload/serving endpoints.
+- Added pending/verified/rejected/reversed payment controls with idempotency, duplicate reference protection, balance calculation, private PDF receipts and statements.
+- Added instalment schedules, customer purchase detail history, document issuance, handover completion and gated sale finalisation.
+- Added additive migration `b1c2d3e4f5a6_property_completion.py` using SQLite-safe Alembic batch operations.
+- Verification: isolated property migration and end-to-end test passed; frontend TypeScript/lint passed; production build passed on retry after a transient Vite temp-file EPERM. Full legacy regression run had 24 passed, 4 unrelated environment/fixture failures and 1 PostgreSQL-only skip; browser UAT and PostgreSQL validation remain outstanding.
+
+## 2026-12-25 - Property final completion media and financing integration
+
+- Added additive migration `c1d2e3f4a5b6_property_gallery_financing.py` for managed media metadata, property financing options and verified funding allocations.
+- Added signature-validated uploads, media list/update/delete controls, cover/order/caption/alternative-text metadata and authenticated MIME-aware serving.
+- Added the customer property gallery with thumbnails, navigation, zoom, full-screen preview, optional exterior rotation and conditional panorama control.
+- Connected property financing applications to existing loan products and credit assessment; verified loan disbursements allocate funding to the linked property purchase without duplicating loan repayment balances.
+- Added persisted property reports and accounting-readiness warnings for missing Finance-approved mappings.
+- Verification: isolated property migration and focused property tests passed; frontend lint passed and production build passed on retry with the existing large-chunk warning. PostgreSQL and browser acceptance remain pending.
+
+## 2026-12-25 - Property final acceptance hardening
+
+- Added migration `d1e2f3a4b5c6_property_reservation_integrity.py` with a partial unique index preventing conflicting active reservations for one property.
+- Added row-locking around property approval, payment transitions, handover, finalisation and loan disbursement checks; duplicate payment conflicts now return controlled errors.
+- Restricted unpublished property media to staff with the explicit media-management permission.
+- Capped verified financing allocation at outstanding property funding and corrected customer statements to subtract verified financing separately from customer payments.
+- Extended accounting readiness with persisted property-specific mapping and review issues without inventing Finance classifications.
+- Added `doc/PropertyAccounting.md` and `doc/PropertyManagementUAT.md`.
+- Verification: isolated full backend suite `30 passed, 1 skipped`; focused property suite `3 passed`; frontend lint/build passed; current head `d1e2f3a4b5c6`. PostgreSQL, real browser UAT and backup restoration remain unverified.

@@ -1,6 +1,6 @@
 ﻿import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { PROPERTY_LISTINGS, formatNaira } from '../data/finserveData';
+import { formatNaira } from '../data/finserveData';
 import { AdminSection, ThemeModePreference } from '../types';
 import { AdminThemeManager } from '../components/AdminThemeManager';
 import { ApiError, archiveAdminCustomer, changeAdminLoanProductStatus, createAdminLoanProduct, fetchAdminApplications, fetchAdminApplicationCount, fetchAdminApprovalCount, fetchAdminCustomers, fetchAdminDashboard, fetchAdminKycSummary, fetchAdminLoanProducts, fetchCurrentUser, AdminDashboardMetrics, ApiUser, CustomerLoanApplication, KycSummary, LoanProduct } from '../lib/api';
@@ -25,6 +25,8 @@ import { AdminAdministrationPage } from './AdminAdministrationPage';
 import { AdminKycPage, AdminKycQueueState, DEFAULT_ADMIN_KYC_QUEUE_STATE } from './AdminKycPage';
 import { AdminAccountingPage } from './AdminAccountingPage';
 import { AdminModuleManagementPage } from './AdminModuleManagementPage';
+import { AdminThriftPages } from './AdminThriftPages';
+import { AdminPropertyPages } from './AdminPropertyPages';
 import { Pagination } from '../components/Pagination';
 import { canAccess, isSuperAdmin } from '../lib/authorization';
 
@@ -392,6 +394,14 @@ export const AdminDashboardPage: React.FC = () => {
     'collection-performance': ['collections.performance.view'],
     'loan-recovery': ['loan_recovery.view'],
     'settled-loans': ['settled_loans.view'],
+    'property-dashboard': ['loan_products.view'],
+    'property-listings': ['loan_products.view'],
+    'property-applications': ['applications.view'],
+    'property-purchases': ['loan_products.view'],
+    'property-payments': ['loan_products.view'],
+    'property-financing': ['property.financing.manage'],
+    'property-media': ['property.media.manage'],
+    'property-reports': ['property.reports.view'],
     gl: ['accounting.journals.view'],
     reports: ['accounting.reports.view'],
     'accounting-settings': ['accounting.audit.view'],
@@ -399,6 +409,19 @@ export const AdminDashboardPage: React.FC = () => {
     'administrator-create': ['staff.create'],
     'roles-permissions': ['roles.manage'],
     'module-management': ['modules.manage'],
+    'thrift-dashboard': ['thrift.view'],
+    'thrift-packages': ['thrift.packages.view'],
+    'thrift-individual': ['thrift.accounts.view'],
+    'thrift-groups': ['thrift.groups.view'],
+    'thrift-members': ['thrift.members.manage'],
+    'thrift-enrolment': ['thrift.enrol'],
+    'thrift-schedule': ['thrift.accounts.view'],
+    'thrift-contributions': ['thrift.contributions.view'],
+    'thrift-outstanding': ['thrift.contributions.view'],
+    'thrift-payouts': ['thrift.payouts.view'],
+    'thrift-completed': ['thrift.accounts.view'],
+    'thrift-reports': ['thrift.reports.view'],
+    'thrift-settings': ['thrift.settings.manage'],
   };
   const sectionPermissions = requiredPermissions[adminSection] ?? [];
   const sectionAllowed = !permissionsReady || Boolean(
@@ -434,12 +457,33 @@ export const AdminDashboardPage: React.FC = () => {
       'loan-recovery': 'loan-recovery',
       'settled-loans': 'settled-loans',
       property: 'property-financing',
+      'property-dashboard': 'property-financing',
+      'property-listings': 'property-financing',
+      'property-applications': 'property-financing',
+      'property-purchases': 'property-financing',
+      'property-payments': 'property-financing',
+      'property-financing': 'property-financing',
+      'property-media': 'property-financing',
+      'property-reports': 'property-financing',
       gl: 'accounting',
       reports: 'reports',
       administrators: 'administrators',
       'administrator-create': 'administrators',
       'roles-permissions': 'roles-permissions',
       'module-management': 'module-management',
+      'thrift-dashboard': 'thrift-management',
+      'thrift-packages': 'thrift-packages',
+      'thrift-individual': 'thrift-individual',
+      'thrift-groups': 'thrift-groups',
+      'thrift-members': 'thrift-members',
+      'thrift-enrolment': 'thrift-enrolment',
+      'thrift-schedule': 'thrift-schedule',
+      'thrift-contributions': 'thrift-contributions',
+      'thrift-outstanding': 'thrift-outstanding',
+      'thrift-payouts': 'thrift-payouts',
+      'thrift-completed': 'thrift-completed',
+      'thrift-reports': 'thrift-reports',
+      'thrift-settings': 'thrift-settings',
     };
     const moduleKey = moduleBySection[adminSection];
     if (moduleKey && !moduleVisible(moduleKey)) {
@@ -465,6 +509,33 @@ export const AdminDashboardPage: React.FC = () => {
     ['settled-loans', 'Settled Loans', 'task_alt', 'settled_loans.view'],
   ];
   const visibleLoanNavigation = loanNavigation.filter(([, , , permission]) => can(permission));
+  const thriftNavigation: Array<[AdminSection, string, string, string]> = [
+    ['thrift-dashboard', 'Thrift Dashboard', 'dashboard', 'thrift.view'],
+    ['thrift-packages', 'Thrift Packages', 'inventory_2', 'thrift.packages.view'],
+    ['thrift-individual', 'Individual Thrift', 'person', 'thrift.accounts.view'],
+    ['thrift-groups', 'Rotation Groups', 'groups', 'thrift.groups.view'],
+    ['thrift-members', 'Thrift Members', 'group', 'thrift.members.manage'],
+    ['thrift-enrolment', 'Enrol Thrift Member', 'person_add', 'thrift.enrol'],
+    ['thrift-schedule', 'Rotation Schedule', 'calendar_month', 'thrift.accounts.view'],
+    ['thrift-contributions', 'Contributions', 'receipt_long', 'thrift.contributions.view'],
+    ['thrift-outstanding', 'Outstanding Contributions', 'pending_actions', 'thrift.contributions.view'],
+    ['thrift-payouts', 'Payout Management', 'payments', 'thrift.payouts.view'],
+    ['thrift-completed', 'Completed Plans', 'task_alt', 'thrift.accounts.view'],
+    ['thrift-reports', 'Thrift Reports', 'bar_chart', 'thrift.reports.view'],
+    ['thrift-settings', 'Thrift Settings', 'settings', 'thrift.settings.manage'],
+  ];
+  const visibleThriftNavigation = thriftNavigation.filter(([, , , permission]) => can(permission) && moduleVisible('thrift-management'));
+  const propertyNavigation: Array<[AdminSection, string, string, string]> = [
+    ['property-dashboard', 'Property Dashboard', 'dashboard', 'loan_products.view'],
+    ['property-listings', 'Property Listings', 'home_work', 'loan_products.view'],
+    ['property-applications', 'Applications', 'assignment', 'applications.view'],
+    ['property-purchases', 'Purchases & Handover', 'task_alt', 'loan_products.view'],
+    ['property-payments', 'Payment Verification', 'payments', 'loan_products.view'],
+    ['property-financing', 'Financing Rules', 'account_balance', 'property.financing.manage'],
+    ['property-media', 'Media Gallery', 'perm_media', 'property.media.manage'],
+    ['property-reports', 'Property Reports', 'bar_chart', 'property.reports.view'],
+  ];
+  const visiblePropertyNavigation = propertyNavigation.filter(([, , , permission]) => can(permission) && moduleVisible('property-financing'));
   const collectionNavigation: Array<[AdminSection, string, string, string]> = [
     ['collection-assigned-customers', 'Assigned Customers', 'group', 'collections.customers.view'],
     ['collection-daily', 'Daily Collections', 'today', 'collections.customers.view'],
@@ -615,12 +686,33 @@ export const AdminDashboardPage: React.FC = () => {
     'loan-recovery': 'loan-recovery',
     'settled-loans': 'settled-loans',
     property: 'property-financing',
+    'property-dashboard': 'property-financing',
+    'property-listings': 'property-financing',
+    'property-applications': 'property-financing',
+    'property-purchases': 'property-financing',
+    'property-payments': 'property-financing',
+    'property-financing': 'property-financing',
+    'property-media': 'property-financing',
+    'property-reports': 'property-financing',
     gl: 'accounting',
     reports: 'reports',
     administrators: 'administrators',
     'administrator-create': 'administrators',
     'roles-permissions': 'roles-permissions',
     'module-management': 'module-management',
+    'thrift-dashboard': 'thrift-management',
+    'thrift-packages': 'thrift-packages',
+    'thrift-individual': 'thrift-individual',
+    'thrift-groups': 'thrift-groups',
+    'thrift-members': 'thrift-members',
+    'thrift-enrolment': 'thrift-enrolment',
+    'thrift-schedule': 'thrift-schedule',
+    'thrift-contributions': 'thrift-contributions',
+    'thrift-outstanding': 'thrift-outstanding',
+    'thrift-payouts': 'thrift-payouts',
+    'thrift-completed': 'thrift-completed',
+    'thrift-reports': 'thrift-reports',
+    'thrift-settings': 'thrift-settings',
   };
   const navClass = (section: AdminSection) => `${
     adminSection === section
@@ -636,7 +728,20 @@ export const AdminDashboardPage: React.FC = () => {
     'kyc-reports': 'KYC Reports',
     transactions: 'Transactions Ledger',
     teller: 'Teller Operations',
-    'savings-thrift': 'Savings & Thrift',
+    'savings-thrift': 'Savings',
+    'thrift-dashboard': 'Thrift Dashboard',
+    'thrift-packages': 'Thrift Packages',
+    'thrift-individual': 'Individual Thrift',
+    'thrift-groups': 'Rotation Groups',
+    'thrift-members': 'Thrift Members',
+    'thrift-enrolment': 'Enrol Thrift Member',
+    'thrift-schedule': 'Rotation Schedule',
+    'thrift-contributions': 'Contributions',
+    'thrift-outstanding': 'Outstanding Contributions',
+    'thrift-payouts': 'Payout Management',
+    'thrift-completed': 'Completed Plans',
+    'thrift-reports': 'Thrift Reports',
+    'thrift-settings': 'Thrift Settings',
     loans: 'Loan Management',
     'loan-products': 'Loan Products',
     'loan-product-create': 'Create Loan Product',
@@ -681,6 +786,14 @@ export const AdminDashboardPage: React.FC = () => {
     'loan-recovery': 'Loan Recovery',
     'settled-loans': 'Settled Loans',
     property: 'Property Financing',
+    'property-dashboard': 'Property Dashboard',
+    'property-listings': 'Property Listings',
+    'property-applications': 'Property Applications',
+    'property-purchases': 'Property Purchases & Handover',
+    'property-payments': 'Property Payments',
+    'property-financing': 'Property Financing Rules',
+    'property-media': 'Property Media',
+    'property-reports': 'Property Reports',
     gl: 'General Ledger',
     reports: 'Reports & Audit',
     'accounting-settings': 'Accounting Setup',
@@ -809,25 +922,32 @@ export const AdminDashboardPage: React.FC = () => {
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
               savings
             </span>
-            <span>Savings &amp; Thrift</span>
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setAdminSection('property');
-            setMobileMenuOpen(false);
-          }}
-          className={navClass('property')}
-        >
-          <span className="flex items-center gap-2.5">
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-              apartment
-            </span>
-            <span>Property Financing</span>
+            <span>Savings</span>
           </span>
         </button>
       </div>
+
+      {visiblePropertyNavigation.length > 0 && <div className="flex flex-col gap-1">
+        <span className="px-2.5 font-label text-label-sm text-[var(--color-admin-sidebar-muted)] opacity-80" role="heading" aria-level={2}>
+          PROPERTY FINANCING
+        </span>
+        {visiblePropertyNavigation.map(([section, label, icon]) => (
+          <button key={section} type="button" onClick={() => { setAdminSection(section); setMobileMenuOpen(false); }} className={navClass(section)}>
+            <span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">{icon}</span><span>{label}</span></span>
+          </button>
+        ))}
+      </div>}
+
+      {visibleThriftNavigation.length > 0 && <div className="flex flex-col gap-1">
+        <span className="px-2.5 font-label text-label-sm text-[var(--color-admin-sidebar-muted)] opacity-80" role="heading" aria-level={2}>
+          THRIFT MANAGEMENT
+        </span>
+        {visibleThriftNavigation.map(([section, label, icon]) => (
+          <button key={section} type="button" onClick={() => { setAdminSection(section); setMobileMenuOpen(false); }} className={navClass(section)}>
+            <span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">{icon}</span><span>{label}</span></span>
+          </button>
+        ))}
+      </div>}
 
       {visibleLoanNavigation.length > 0 && <div className="flex flex-col gap-1">
         <span className="px-2.5 font-label text-label-sm text-[var(--color-admin-sidebar-muted)] opacity-80" role="heading" aria-level={2}>
@@ -1926,9 +2046,12 @@ export const AdminDashboardPage: React.FC = () => {
           {adminSection === 'reports' && <AdminAccountingPage reportsOnly />}
           {adminSection === 'accounting-settings' && <AdminAccountingPage settingsOnly />}
           {adminSection === 'module-management' && <AdminModuleManagementPage pushToast={pushToast} refreshModuleAvailability={refreshModuleAvailability} />}
+          {adminSection.startsWith('thrift-') && <AdminThriftPages mode={adminSection as Parameters<typeof AdminThriftPages>[0]['mode']} />}
+          {(adminSection === 'property' || adminSection.startsWith('property-')) && (
+            <AdminPropertyPages mode={adminSection === 'property' ? 'property-dashboard' : adminSection as Parameters<typeof AdminPropertyPages>[0]['mode']} />
+          )}
 
           {(adminSection === 'savings-thrift' ||
-            adminSection === 'property' ||
             adminSection === 'settings') && (
             <section className="fs-card border p-gutter-lg flex flex-col gap-gutter-md">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1972,22 +2095,7 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
               </div>
 
-              {adminSection === 'property' ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
-                  {PROPERTY_LISTINGS.map((p) => (
-                    <div
-                      key={p.id}
-                      className="rounded border border-light-outline dark:border-dark-outline fs-elevated p-gutter-md flex flex-col gap-1"
-                    >
-                      <p className="font-title text-title-md">{p.title}</p>
-                      <p className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        {p.location} • {formatNaira(p.price, 0)} ({p.depositPercent}% initial deposit)
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
                   <div className="rounded border border-light-outline dark:border-dark-outline fs-elevated p-gutter-md">
                     <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       Savings &amp; Thrift Pool
@@ -2007,7 +2115,6 @@ export const AdminDashboardPage: React.FC = () => {
                     <p className="font-headline text-title-lg tabular-nums mt-1">24 Officers</p>
                   </div>
                 </div>
-              )}
 
               {adminSection === 'settings' && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md pt-2 border-t border-light-outline dark:border-dark-outline">

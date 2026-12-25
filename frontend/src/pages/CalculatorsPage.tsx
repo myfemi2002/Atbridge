@@ -61,7 +61,7 @@ export const CalculatorsPage: React.FC = () => {
       : 'px-4 py-2 rounded border fs-btn-secondary font-label text-label-lg whitespace-nowrap';
 
   return (
-    <PublicLayout activeRoute="calculators" compactFooter>
+    <PublicLayout activeRoute="calculators" compactFooter marketingNav>
       <div className="max-w-7xl mx-auto px-gutter-lg py-section flex flex-col gap-gutter-xl">
         <div className="flex flex-col gap-2">
           <nav

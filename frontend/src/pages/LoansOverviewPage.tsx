@@ -15,7 +15,7 @@ export const LoansOverviewPage: React.FC = () => {
   }, []);
 
   return (
-    <PublicLayout activeRoute="loans" compactFooter>
+    <PublicLayout activeRoute="loans" compactFooter marketingNav>
       <section className="fs-brand-panel border-b">
         <div className="max-w-7xl mx-auto px-gutter-lg py-gutter-xl flex flex-col gap-gutter-md">
           <nav aria-label="Breadcrumb" className="flex items-center gap-2 font-label text-label-sm text-[var(--color-brand-panel-muted)]">

@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .finance import money
-from .models import AccountingMapping, AccountingPeriod, BankAccount, Disbursement, InterestAdjustment, JournalEntry, JournalLine, LedgerAccount, Repayment
+from .models import AccountingMapping, AccountingPeriod, BankAccount, Disbursement, InterestAdjustment, JournalEntry, JournalLine, LedgerAccount, PropertyFundingAllocation, PropertyPayment, Repayment
 
 
 REQUIRED_ACCOUNTS = (
@@ -34,6 +34,38 @@ def accounting_readiness(db: Session) -> dict:
     checks.append({"key": "reporting_currency", "label": "Reporting currency", "status": "pending_configuration", "detail": "No institution-level reporting currency configuration is stored yet"})
     checks.append({"key": "statement_classifications", "label": "Financial statement classifications", "status": "pending_configuration", "detail": "Formal P&L, balance sheet and cash-flow classifications require finance approval"})
     checks.append({"key": "branch_mappings", "label": "Branch financial mappings", "status": "pending_configuration", "detail": "Branch-level account overrides are not configured"})
+    property_mapping_keys = {
+        "property.payment": "Property customer payment collection",
+        "property.financing_disbursement": "Property financing settlement",
+    }
+    active_property_mappings = {item.event_key for item in db.scalars(select(AccountingMapping).where(AccountingMapping.event_key.in_(property_mapping_keys), AccountingMapping.status == "active")).all()}
+    for event_key, label in property_mapping_keys.items():
+        configured = event_key in active_property_mappings
+        checks.append({
+            "key": f"mapping.{event_key}",
+            "label": label,
+            "category": "property_accounting_mapping",
+            "status": "validated" if configured else "awaiting_finance_approval",
+            "detail": "An active approved mapping is available" if configured else "No active approved mapping is persisted; property transactions must remain outside live GL posting",
+            "recommended_action": "Finance should configure, validate and approve the mapping in Accounting Settings before live posting",
+            "responsible_role": "Finance Officer or Accountant",
+        })
+    verified_property_payments = int(db.scalar(select(func.count(PropertyPayment.id)).where(PropertyPayment.status == "verified")) or 0)
+    pending_property_payments = int(db.scalar(select(func.count(PropertyPayment.id)).where(PropertyPayment.status == "pending")) or 0)
+    verified_property_funding = int(db.scalar(select(func.count(PropertyFundingAllocation.id)).where(PropertyFundingAllocation.status == "verified")) or 0)
+    checks.append({
+        "key": "property.financial_records",
+        "label": "Property financial records awaiting accounting treatment",
+        "category": "property_accounting_readiness",
+        "status": "review_required" if verified_property_payments or verified_property_funding else "not_applicable",
+        "detail": f"{verified_property_payments} verified customer payment record(s), {verified_property_funding} verified financing allocation record(s), and {pending_property_payments} pending payment record(s) are tracked outside the GL posting flow",
+        "recommended_action": "Reconcile persisted property records and activate only Finance-approved mappings; pending payments must not be posted as verified receipts",
+        "responsible_role": "Accountant or Finance Officer",
+    })
+    for check in checks:
+        check.setdefault("category", "accounting_configuration")
+        check.setdefault("recommended_action", check["detail"])
+        check.setdefault("responsible_role", "Accountant")
     blocking = [item for item in checks if item["status"] not in {"validated", "not_applicable"}]
     return {"ready": not blocking, "status": "validated" if not blocking else "configuration_incomplete", "checks": checks, "blocking_count": len(blocking)}
 
