@@ -2,6 +2,7 @@ from sqlalchemy import select
 
 from .db import Base, SessionLocal, engine
 from .models import LoanProduct, User
+from .main import seed_access_control
 from .module_management import seed_modules
 from .security import hash_password
 from .config import get_settings
@@ -24,6 +25,10 @@ def main() -> None:
         if not db.scalar(select(LoanProduct).where(LoanProduct.slug == "salary-advance")):
             db.add(LoanProduct(name="Salary Advance", slug="salary-advance", description="Short-term support for verified income earners.", min_amount=50000, max_amount=1000000, annual_rate=20, term_months=6, repayment_frequency="monthly", interest_method="flat", is_published=True))
         db.commit()
+        # The production process does not run the development-only FastAPI
+        # startup seed. Populate the shared RBAC catalog here so roles,
+        # permissions, and their assignments exist before staff use the portal.
+        seed_access_control()
         # Production does not run the development-only FastAPI startup seed.
         # Keep the module registry in the deployment bootstrap so a fresh or
         # existing database receives missing modules without resetting operator
