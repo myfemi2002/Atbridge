@@ -876,7 +876,7 @@ export const AdminDashboardPage: React.FC = () => {
         </button>
       </div>
 
-      <div className="flex flex-col gap-1">
+      {(moduleVisible('customers') || moduleVisible('kyc')) && <div className="flex flex-col gap-1">
         <span className="px-2.5 font-label text-label-sm text-[var(--color-admin-sidebar-muted)] opacity-80">
           CUSTOMER MANAGEMENT
         </span>
@@ -915,9 +915,9 @@ export const AdminDashboardPage: React.FC = () => {
             </span>
           )}
         </button>
-      </div>
+      </div>}
 
-      <div className="flex flex-col gap-1">
+      {(moduleVisible('transactions') || moduleVisible('teller-operations')) && <div className="flex flex-col gap-1">
         <span className="px-2.5 font-label text-label-sm text-[var(--color-admin-sidebar-muted)] opacity-80">
           FINANCIAL OPERATIONS
         </span>
@@ -951,9 +951,9 @@ export const AdminDashboardPage: React.FC = () => {
             <span>Teller Operations</span>
           </span>
         </button>
-      </div>
+      </div>}
 
-      <div className="flex flex-col gap-1">
+      {moduleVisible('savings-thrift') && <div className="flex flex-col gap-1">
         <span className="px-2.5 font-label text-label-sm text-[var(--color-admin-sidebar-muted)] opacity-80">
           FINANCIAL PRODUCTS
         </span>
@@ -972,7 +972,7 @@ export const AdminDashboardPage: React.FC = () => {
             <span>Savings</span>
           </span>
         </button>
-      </div>
+      </div>}
 
       {visiblePropertyNavigation.length > 0 && <div className="flex flex-col gap-1">
         <span className="px-2.5 font-label text-label-sm text-[var(--color-admin-sidebar-muted)] opacity-80" role="heading" aria-level={2}>
@@ -1037,7 +1037,7 @@ export const AdminDashboardPage: React.FC = () => {
         </button>
       </div>}
 
-      <div className="flex flex-col gap-1">
+      {(moduleVisible('accounting') || moduleVisible('reports') || can('accounting.audit.view')) && <div className="flex flex-col gap-1">
         <span className="px-2.5 font-label text-label-sm text-[var(--color-admin-sidebar-muted)] opacity-80">
           ACCOUNTING &amp; REPORTS
         </span>
@@ -1084,7 +1084,7 @@ export const AdminDashboardPage: React.FC = () => {
             <span>Accounting Setup</span>
           </span>
         </button>}
-      </div>
+      </div>}
 
       <div className="flex flex-col gap-1">
         <span className="px-2.5 font-label text-label-sm text-[var(--color-admin-sidebar-muted)] opacity-80">
