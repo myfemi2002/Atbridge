@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { AdminRole, AdminStaffDetail, ApiError, assignAdminStaffRoles, fetchAdminRoles, fetchAdminStaff } from '../lib/api';
+import { AdminRole, AdminStaffDetail, ApiError, assignAdminStaffRoles, fetchAdminRoles, fetchAdminStaff, fetchCurrentUser } from '../lib/api';
+import { isSuperAdmin } from '../lib/authorization';
 
 export const AdminStaffManagementPage: React.FC = () => {
   const { pushToast } = useApp();
@@ -9,7 +10,7 @@ export const AdminStaffManagementPage: React.FC = () => {
   const [selected, setSelected] = useState<AdminStaffDetail | null>(null);
   const [roleIds, setRoleIds] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
-  const load = async () => { try { const [staffRows, roleRows] = await Promise.all([fetchAdminStaff(), fetchAdminRoles()]); setStaff(staffRows); setRoles(roleRows); } catch (error) { pushToast(error instanceof ApiError ? error.message : 'Unable to load staff administration.', 'warning'); } };
+  const load = async () => { try { const [staffRows, roleRows, currentUser] = await Promise.all([fetchAdminStaff(), fetchAdminRoles(), fetchCurrentUser()]); const superAdmin = isSuperAdmin(currentUser); setStaff(superAdmin ? staffRows : staffRows.filter((item) => item.user.role !== 'super_admin' && !item.roles.some((role) => role.code === 'super_admin'))); setRoles(superAdmin ? roleRows : roleRows.filter((role) => role.code !== 'super_admin')); } catch (error) { pushToast(error instanceof ApiError ? error.message : 'Unable to load staff administration.', 'warning'); } };
   useEffect(() => { void load(); }, []);
   const choose = (row: AdminStaffDetail) => { setSelected(row); setRoleIds(row.roles.map((role) => role.id)); };
   const save = async () => { if (!selected) return; setBusy(true); try { const updated = await assignAdminStaffRoles(selected.user.id, roleIds); setStaff((current) => current.map((row) => row.user.id === updated.user.id ? updated : row)); setSelected(updated); pushToast('Staff roles updated and effective permissions recalculated.'); } catch (error) { pushToast(error instanceof ApiError ? error.message : 'Unable to update staff roles.', 'warning'); } finally { setBusy(false); } };

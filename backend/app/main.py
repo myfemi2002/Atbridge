@@ -1533,9 +1533,23 @@ def is_development_test_account(user: User) -> bool:
     return settings.app_env == "development" and user.role in {"super_admin", "administrator"} and domain.lower() == "example.com" and local_part.lower().startswith(DEVELOPMENT_TEST_ACCOUNT_PREFIXES)
 
 
+def is_super_admin_account(db: Session, user: User) -> bool:
+    if user.role == "super_admin":
+        return True
+    return bool(db.scalar(select(UserRole.id).join(Role, Role.id == UserRole.role_id).where(UserRole.user_id == user.id, Role.code == "super_admin")))
+
+
+def ensure_staff_account_visible(actor: User, target: User, db: Session) -> None:
+    if actor.role != "super_admin" and is_super_admin_account(db, target):
+        raise HTTPException(status_code=404, detail="Administrator account not found")
+
+
 @app.get("/api/v1/admin/users", response_model=list[UserOut])
-def admin_users(_: User = Depends(require_roles("super_admin", "administrator")), db: Session = Depends(get_db)):
-    return list(db.scalars(select(User).where(User.role != "customer").order_by(User.created_at.desc())))
+def admin_users(user: User = Depends(require_roles("super_admin", "administrator")), db: Session = Depends(get_db)):
+    users = list(db.scalars(select(User).where(User.role != "customer").order_by(User.created_at.desc())))
+    if user.role != "super_admin":
+        users = [item for item in users if not is_super_admin_account(db, item)]
+    return users
 
 
 @app.post("/api/v1/admin/users", response_model=UserOut, status_code=201)
@@ -1544,6 +1558,8 @@ def create_staff(payload: StaffCreateIn, auth=Depends(require_csrf), db: Session
     require_roles("super_admin", "administrator")(actor)
     if payload.role not in STAFF_ROLES:
         raise HTTPException(status_code=422, detail="Unsupported staff role")
+    if payload.role == "super_admin" and actor.role != "super_admin":
+        raise HTTPException(status_code=403, detail="Only a Super Administrator can create that role")
     email = payload.email.lower()
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(status_code=409, detail="An account with this email already exists")
@@ -1586,7 +1602,7 @@ def list_administrators(
     status_filter: str = "all",
     skip: int = 0,
     limit: int = 25,
-    _: User = Depends(require_permissions("staff.view")),
+    user: User = Depends(require_permissions("staff.view")),
     db: Session = Depends(get_db),
 ):
     skip = max(skip, 0)
@@ -1596,6 +1612,8 @@ def list_administrators(
     search = q.strip().casefold()
     filtered: list[User] = []
     for item in users:
+        if user.role != "super_admin" and is_super_admin_account(db, item):
+            continue
         profile = db.scalar(select(StaffProfile).where(StaffProfile.user_id == item.id))
         assignments = list(db.scalars(select(UserRole).where(UserRole.user_id == item.id)))
         role_codes = {role_item.code for assignment in assignments if (role_item := db.get(Role, assignment.role_id))}
@@ -1663,6 +1681,7 @@ def reset_administrator_password(user_id: int, payload: AdminPasswordResetIn, au
     target = db.get(User, user_id)
     if not target or target.role == "customer":
         raise HTTPException(status_code=404, detail="Administrator account not found")
+    ensure_staff_account_visible(actor, target, db)
     target.password_hash = hash_password(payload.password)
     target.must_change_password = True
     for session in db.scalars(select(SessionRecord).where(SessionRecord.user_id == target.id, SessionRecord.revoked_at.is_(None))):
@@ -1681,6 +1700,7 @@ def update_administrator_status(user_id: int, payload: AdministratorStatusIn, au
     target = db.get(User, user_id)
     if not target or target.role == "customer":
         raise HTTPException(status_code=404, detail="Administrator account not found")
+    ensure_staff_account_visible(actor, target, db)
     is_active = payload.status == "active"
     if target.id == actor.id and not is_active:
         raise HTTPException(status_code=409, detail="You cannot disable your own account")
@@ -1702,16 +1722,19 @@ def update_administrator_status(user_id: int, payload: AdministratorStatusIn, au
 
 
 @app.get("/api/v1/admin/administrators/{user_id}/activity", response_model=list[AuditEventOut])
-def administrator_activity(user_id: int, _: User = Depends(require_permissions("staff.view")), db: Session = Depends(get_db)):
+def administrator_activity(user_id: int, user: User = Depends(require_permissions("staff.view")), db: Session = Depends(get_db)):
     target = db.get(User, user_id)
     if not target or target.role == "customer":
         raise HTTPException(status_code=404, detail="Administrator account not found")
+    ensure_staff_account_visible(user, target, db)
     return list(db.scalars(select(AuditEvent).where(AuditEvent.entity_type == "user", AuditEvent.entity_id == str(user_id)).order_by(AuditEvent.created_at.desc()).limit(200)))
 
 
 @app.get("/api/v1/admin/staff", response_model=list[StaffDetailOut])
 def list_staff(user: User = Depends(require_roles("super_admin", "administrator", "management")), db: Session = Depends(get_db)):
     staff = list(db.scalars(select(User).where(User.role != "customer").order_by(User.created_at.desc())))
+    if user.role != "super_admin":
+        staff = [item for item in staff if not is_super_admin_account(db, item)]
     output = []
     for item in staff:
         profile = db.scalar(select(StaffProfile).where(StaffProfile.user_id == item.id))
@@ -1729,6 +1752,7 @@ def assign_staff_roles(staff_id: int, payload: RoleAssignmentIn, auth=Depends(re
     target = db.get(User, staff_id)
     if not target or target.role == "customer":
         raise HTTPException(status_code=404, detail="Staff account not found")
+    ensure_staff_account_visible(actor, target, db)
     if actor.role != "super_admin" and any((db.get(Role, role_id) and db.get(Role, role_id).code == "super_admin") for role_id in payload.role_ids):
         raise HTTPException(status_code=403, detail="Only a Super Administrator can assign that role")
     db.query(UserRole).filter(UserRole.user_id == target.id).delete(synchronize_session=False)
@@ -1784,7 +1808,10 @@ def list_permissions(user: User = Depends(require_permissions("roles.manage")), 
 
 @app.get("/api/v1/admin/roles", response_model=list[RoleOut])
 def list_roles(user: User = Depends(require_permissions("roles.manage")), db: Session = Depends(get_db)):
-    return [role_payload(db, role) for role in db.scalars(select(Role).order_by(Role.name))]
+    query = select(Role).order_by(Role.name)
+    if user.role != "super_admin":
+        query = query.where(Role.code != "super_admin")
+    return [role_payload(db, role) for role in db.scalars(query)]
 
 
 @app.post("/api/v1/admin/roles", response_model=RoleOut, status_code=201)
