@@ -36,6 +36,21 @@ def test_module_registry_is_seeded_idempotently_and_super_admin_can_update_with_
         assert interest["implementation_status"] == "operational"
         management = next(item for item in records if item["module_key"] == "module-management")
         assert management["admin_route"] == "/admin/settings/modules/module-management"
+        transactions = next(item for item in records if item["module_key"] == "transactions")
+        assert transactions["is_protected"] is False
+        paused_transactions = client.patch(
+            f"/api/v1/admin/modules/{transactions['id']}",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"admin_enabled": False, "reason": "Temporarily hide transaction operations", "expected_version": transactions["version"]},
+        )
+        assert paused_transactions.status_code == 200
+        assert paused_transactions.json()["admin_enabled"] is False
+        restored_transactions = client.patch(
+            f"/api/v1/admin/modules/{transactions['id']}",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"admin_enabled": True, "reason": "Restore transaction operations", "expected_version": paused_transactions.json()["version"]},
+        )
+        assert restored_transactions.status_code == 200
 
         enabled_interest = client.patch(
             f"/api/v1/admin/modules/{interest['id']}",

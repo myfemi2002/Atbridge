@@ -48,6 +48,28 @@ const loanStatusClass = (status: string) => {
   return 'bg-amber-100 text-amber-800';
 };
 
+const staffRoleLabels: Record<string, string> = {
+  super_admin: 'Super Administrator',
+  administrator: 'Administrator',
+  loan_officer: 'Loan Officer',
+  credit_officer: 'Credit Officer',
+  compliance_officer: 'Compliance Officer',
+  kyc_officer: 'KYC Officer',
+  approving_officer: 'Approving Officer',
+  accountant: 'Accountant',
+  collection_agent: 'Collection Agent',
+  branch_manager: 'Branch Manager',
+  operations_officer: 'Operations Officer',
+  customer_service_officer: 'Customer Service Officer',
+  loan_approver: 'Loan Approver',
+  finance_officer: 'Finance Officer',
+};
+
+const formatStaffRole = (role?: string) => {
+  if (!role) return 'Administrator';
+  return staffRoleLabels[role] ?? role.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+};
+
 export const AdminDashboardPage: React.FC = () => {
   const {
     navigate,
@@ -347,7 +369,10 @@ export const AdminDashboardPage: React.FC = () => {
   // Loan Management section depend on a hydrated permission-row response;
   // backend endpoints still enforce the same role/permission rules.
   const hasFullAdminAccess = Boolean(staffUser && (isSuperAdmin(staffUser) || staffUser.permissions?.includes('*')));
-  const moduleVisible = (moduleKey: string) => hasFullAdminAccess || moduleAvailable(moduleKey);
+  // Module Management is the source of truth for every portal, including the
+  // Super Admin shell. This lets Super Admin verify that disabling a module
+  // actually removes it from the admin navigation.
+  const moduleVisible = (moduleKey: string) => moduleAvailable(moduleKey);
   const can = (permission: string) => Boolean(
     staffUser && (hasFullAdminAccess || (permissionsReady && canAccess(staffUser, permission)))
   );
@@ -424,6 +449,14 @@ export const AdminDashboardPage: React.FC = () => {
     'thrift-settings': ['thrift.settings.manage'],
   };
   const sectionPermissions = requiredPermissions[adminSection] ?? [];
+  const staffName = [staffUser?.first_name, staffUser?.last_name].filter(Boolean).join(' ') || 'Administrator';
+  const staffRole = formatStaffRole(staffUser?.role);
+  const staffInitials = staffName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join('') || 'A';
   const sectionAllowed = !permissionsReady || Boolean(
     staffUser && (hasFullAdminAccess || sectionPermissions.length === 0 || sectionPermissions.some((permission) => canAccess(staffUser, permission)))
   );
@@ -1270,10 +1303,11 @@ export const AdminDashboardPage: React.FC = () => {
 
             <div className="flex items-center gap-2 pl-2 border-l border-light-outline dark:border-dark-outline">
               <div className="w-8 h-8 rounded-full bg-[var(--color-primary)] text-[var(--color-primary-foreground)] flex items-center justify-center font-label text-label-sm font-bold">
-                SA
+                {staffInitials}
               </div>
               <span className="hidden xl:inline font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
-                Super Admin
+                <span className="block">{staffName}</span>
+                <span className="block text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">{staffRole}</span>
               </span>
             </div>
           </div>
