@@ -297,7 +297,7 @@ const adminSectionFromPath = (pathname: string): AdminSection => {
   if (/^\/admin\/roles\/?$/.test(pathname)) return 'roles-permissions';
   // Keep both the original short URL and the explicit deep-link URL valid.
   // The latter is useful for bookmarks and direct browser navigation.
-  if (/^\/admin\/settings\/modules(?:\/module-management)?\/?$/.test(pathname)) return 'module-management';
+  if (/^\/admin\/settings\/modules(?:\/module-management){1,2}\/?$/.test(pathname)) return 'module-management';
   const thriftOperations: Record<string, AdminSection> = {
     '/admin/thrift': 'thrift-dashboard',
     '/admin/thrift/packages': 'thrift-packages',
@@ -523,7 +523,7 @@ const pathForRoute = (
     const hasDedicatedCustomerPath = Boolean(CUSTOMER_SECTION_PATHS[options.customerSection]);
     if (options.customerSection !== 'kyc' && !loanSections.includes(options.customerSection) && !hasDedicatedCustomerPath) path = `${path}/${options.customerSection}`;
   }
-  const hasDedicatedAdminPath = route === 'admin' && (Boolean(options?.adminLoanProductId) || options?.adminSection === 'loan-product-create' || Boolean(options?.adminLoanApplicationId) || Boolean(options?.adminLoanId) || options?.adminSection === 'offer-letter-template-create' || Boolean(options?.adminOfferLetterTemplateId) || Boolean(options?.adminKycCustomerId) || options?.adminSection === 'kyc-settings' || options?.adminSection === 'kyc-reports' || options?.adminSection === 'accounting-settings' || options?.adminSection === 'administrators' || options?.adminSection === 'administrator-create' || options?.adminSection === 'roles-permissions' || Boolean(options?.adminSection && thriftPath[options.adminSection]) || Boolean(options?.adminSection && propertyPath[options.adminSection]));
+  const hasDedicatedAdminPath = route === 'admin' && (Boolean(options?.adminLoanProductId) || options?.adminSection === 'loan-product-create' || Boolean(options?.adminLoanApplicationId) || Boolean(options?.adminLoanId) || options?.adminSection === 'offer-letter-template-create' || Boolean(options?.adminOfferLetterTemplateId) || Boolean(options?.adminKycCustomerId) || options?.adminSection === 'kyc-settings' || options?.adminSection === 'kyc-reports' || options?.adminSection === 'accounting-settings' || options?.adminSection === 'administrators' || options?.adminSection === 'administrator-create' || options?.adminSection === 'roles-permissions' || options?.adminSection === 'module-management' || Boolean(options?.adminSection && thriftPath[options.adminSection]) || Boolean(options?.adminSection && propertyPath[options.adminSection]));
   if (route === 'admin' && options?.adminSection && options.adminSection !== 'dashboard' && !hasDedicatedAdminPath && !creditConfigPath[options.adminSection] && !collectionPath[options.adminSection]) {
     path = `${path}/${options.adminSection}`;
   }
@@ -728,6 +728,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // account id.
   useEffect(() => {
     const pathname = window.location.pathname;
+    if (/^\/admin\/settings\/modules\/module-management\/module-management\/?$/.test(pathname)) {
+      window.history.replaceState({}, '', '/admin/settings/modules/module-management');
+      return;
+    }
     if (!pathname.startsWith('/dashboard/')) return;
     const parsed = customerLoanPathFromPath(pathname);
     if (parsed.section === 'dashboard') return;
