@@ -797,7 +797,7 @@ def register(payload: RegisterIn, response: Response, db: Session = Depends(get_
     return user_payload(db, user)
 
 
-def login_user(payload: LoginIn, response: Response, db: Session, staff_only: bool = False):
+def login_user(payload: LoginIn, response: Response, db: Session, staff_only: bool = False, customer_only: bool = False):
     key = payload.email.lower()
     attempts, window_started = failed_logins.get(key, (0, datetime.now(timezone.utc)))
     if (datetime.now(timezone.utc) - window_started).total_seconds() > 900:
@@ -810,6 +810,8 @@ def login_user(payload: LoginIn, response: Response, db: Session, staff_only: bo
         raise HTTPException(status_code=401, detail="Invalid credentials")
     if staff_only and user.role == "customer":
         raise HTTPException(status_code=403, detail="Staff account required")
+    if customer_only and user.role != "customer":
+        raise HTTPException(status_code=403, detail="Customer account required")
     failed_logins.pop(key, None)
     audit(db, user.id, "auth.login", "user", str(user.id))
     db.commit()
@@ -830,7 +832,7 @@ def allow_password_reset_request(key: str) -> bool:
 
 @app.post("/api/v1/auth/login", response_model=MeOut)
 def login(payload: LoginIn, response: Response, db: Session = Depends(get_db)):
-    return login_user(payload, response, db)
+    return login_user(payload, response, db, customer_only=True)
 
 
 @app.post("/api/v1/auth/staff/login", response_model=MeOut)

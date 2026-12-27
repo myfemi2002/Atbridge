@@ -23,6 +23,22 @@ def test_failed_login_throttle_is_bounded():
         assert responses[5] == 429
 
 
+def test_customer_and_staff_login_endpoints_are_role_strict():
+    staff_email = f"strict-staff-{uuid4().hex[:8]}@example.com"
+    customer_email = f"strict-customer-{uuid4().hex[:8]}@example.com"
+    password = "Strict-Login-Password-2026!"
+    with SessionLocal() as db:
+        db.add(User(email=staff_email, password_hash=hash_password(password), first_name="Strict", last_name="Staff", role="administrator"))
+        db.add(User(email=customer_email, password_hash=hash_password(password), first_name="Strict", last_name="Customer", role="customer"))
+        db.commit()
+    with TestClient(app) as client:
+        assert client.post("/api/v1/auth/login", json={"email": staff_email, "password": password}).status_code == 403
+        assert client.post("/api/v1/auth/staff/login", json={"email": customer_email, "password": password}).status_code == 403
+        assert client.post("/api/v1/auth/login", json={"email": customer_email, "password": password}).status_code == 200
+        assert client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": client.cookies.get("atbridge_csrf")}).status_code == 204
+        assert client.post("/api/v1/auth/staff/login", json={"email": staff_email, "password": password}).status_code == 200
+
+
 def test_registration_requires_terms_and_csrf_for_mutation():
     with TestClient(app) as client:
         payload = {"first_name": "Test", "last_name": "Customer", "email": f"test-{uuid4().hex[:8]}@example.com", "password": "a-secure-test-password", "terms_accepted": True}

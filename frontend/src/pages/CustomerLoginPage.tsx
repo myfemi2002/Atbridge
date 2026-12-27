@@ -1,6 +1,6 @@
 ﻿import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { ApiError, loginCustomer, loginStaff, requestPasswordReset } from '../lib/api';
+import { ApiError, loginCustomer, loginStaff, logoutCustomer, requestPasswordReset } from '../lib/api';
 
 export const CustomerLoginPage: React.FC<{ adminOnly?: boolean }> = ({ adminOnly = false }) => {
   const { navigate, theme, toggleTheme, activeThemeConfig, pushToast } = useApp();
@@ -23,6 +23,11 @@ export const CustomerLoginPage: React.FC<{ adminOnly?: boolean }> = ({ adminOnly
     setIsSubmitting(true);
     try {
       const user = staffMode ? await loginStaff(email.trim(), password) : await loginCustomer(email.trim(), password);
+      if (!staffMode && user.role !== 'customer') {
+        await logoutCustomer().catch(() => undefined);
+        pushToast('This is the customer login. Staff accounts must use /auth-admin/login.', 'warning');
+        return;
+      }
       pushToast(`Welcome back, ${user.first_name}.`);
       if (user.role === 'customer') {
         // Incomplete customers remain authenticated in the portal. The

@@ -172,7 +172,7 @@ const ROUTE_PATHS: Record<AppRoute, string> = {
   calculators: '/calculators',
   welcome: '/welcome',
   login: '/login',
-  adminLogin: '/secure-atbridge-admin',
+  adminLogin: '/auth-admin/login',
   register: '/register',
   dashboard: '/dashboard',
   admin: '/admin',
@@ -203,7 +203,7 @@ const routeFromPath = (pathname: string): AppRoute => {
   if (path === '/') return 'home';
   if (path === '/register' || path === '/onboarding' || path.startsWith('/customer/onboarding')) return 'register';
   if (path === '/login') return 'login';
-  if (path === '/secure-atbridge-admin') return 'adminLogin';
+  if (path === '/auth-admin/login' || path === '/secure-atbridge-admin') return 'adminLogin';
   if (path === '/welcome') return 'welcome';
   if (path === '/dashboard' || path.startsWith('/dashboard/') || path.startsWith('/customer/')) return 'dashboard';
   if (path === '/admin' || path.startsWith('/admin/')) return 'admin';
@@ -728,6 +728,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // account id.
   useEffect(() => {
     const pathname = window.location.pathname;
+    if (/^\/secure-atbridge-admin\/?$/.test(pathname)) {
+      window.history.replaceState({}, '', '/auth-admin/login');
+      return;
+    }
     if (/^\/admin\/settings\/modules\/module-management\/module-management\/?$/.test(pathname)) {
       window.history.replaceState({}, '', '/admin/settings/modules/module-management');
       return;
