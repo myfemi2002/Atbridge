@@ -12,8 +12,12 @@ depends_on = None
 
 def _add(table: str, name: str, column: sa.Column) -> None:
     if name not in {item["name"] for item in sa.inspect(op.get_bind()).get_columns(table)}:
-        with op.batch_alter_table(table, recreate="always") as batch:
-            batch.add_column(column)
+        bind = op.get_bind()
+        if bind.dialect.name == "sqlite":
+            with op.batch_alter_table(table, recreate="always") as batch:
+                batch.add_column(column)
+        else:
+            op.add_column(table, column)
 
 
 def upgrade() -> None:

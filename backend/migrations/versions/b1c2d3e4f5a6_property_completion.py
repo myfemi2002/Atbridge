@@ -11,11 +11,17 @@ depends_on = None
 
 def _add(table: str, name: str, column: sa.Column) -> None:
     if name not in {item["name"] for item in sa.inspect(op.get_bind()).get_columns(table)}:
-        # SQLite cannot ALTER TABLE ADD COLUMN when the column carries a
-        # foreign key or unique constraint. Batch mode copies the table on
-        # SQLite and emits a normal ALTER on PostgreSQL.
-        with op.batch_alter_table(table, recreate="always") as batch:
-            batch.add_column(column)
+        bind = op.get_bind()
+        if bind.dialect.name == "sqlite":
+            # SQLite cannot ALTER TABLE ADD COLUMN when the column carries a
+            # foreign key. Batch mode is only needed for that dialect.
+            with op.batch_alter_table(table, recreate="always") as batch:
+                batch.add_column(column)
+        else:
+            # PostgreSQL can add the column in place. Recreating the table
+            # here would try to drop its primary-key index while child tables
+            # still reference it through foreign keys.
+            op.add_column(table, column)
 
 
 def upgrade() -> None:
