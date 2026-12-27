@@ -115,6 +115,27 @@ export const CustomerDashboardPage: React.FC = () => {
     moduleAvailable,
   } = useApp();
 
+  // Dashboard content follows the same portal module configuration as the
+  // sidebar. When an administrator disables a customer module, its dashboard
+  // cards and actions disappear as well instead of leaving dead links behind.
+  const dashboardModules = {
+    funding: moduleAvailable('customer-funding'),
+    withdrawals: moduleAvailable('customer-withdrawals'),
+    transfers: moduleAvailable('customer-transfers'),
+    savings: moduleAvailable('savings-thrift'),
+    loanProducts: moduleAvailable('loan-products'),
+    bills: moduleAvailable('customer-bills'),
+    transactions: moduleAvailable('customer-transactions'),
+    thrift: moduleAvailable('thrift-management'),
+    activeLoans: moduleAvailable('active-loans'),
+    repayments: moduleAvailable('repayments'),
+  };
+  const showQuickActions = dashboardModules.funding || dashboardModules.withdrawals || dashboardModules.transfers || dashboardModules.savings || dashboardModules.loanProducts || dashboardModules.bills;
+  const showSummary = dashboardModules.savings || dashboardModules.thrift || dashboardModules.activeLoans || dashboardModules.repayments;
+  const showActivity = dashboardModules.transactions;
+  const showRecentTransactions = dashboardModules.transactions;
+  const showSavingsGoals = dashboardModules.savings;
+
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [balanceHidden, setBalanceHidden] = useState(false);
   const [copiedAcct, setCopiedAcct] = useState(false);
@@ -929,7 +950,7 @@ export const CustomerDashboardPage: React.FC = () => {
               {/* Top Row: Balance Card + Quick Actions */}
               <section className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-stretch">
                 {/* Brand Accent Account Balance Card */}
-                <div className="lg:col-span-5 rounded-md fs-brand-panel border p-gutter-lg flex flex-col justify-between gap-gutter-lg relative overflow-hidden">
+                <div className={`${showQuickActions ? 'lg:col-span-5' : 'lg:col-span-12'} rounded-md fs-brand-panel border p-gutter-lg flex flex-col justify-between gap-gutter-lg relative overflow-hidden`}>
                   <div className="flex items-start justify-between gap-gutter-sm">
                     <div>
                       <span className="font-label text-label-sm text-[var(--color-brand-panel-muted)]">
@@ -991,8 +1012,8 @@ export const CustomerDashboardPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Six Quick Financial Actions */}
-                <div className="lg:col-span-7 fs-card border p-gutter-md lg:p-gutter-lg flex flex-col justify-between gap-gutter-md">
+                {/* Available Quick Financial Actions */}
+                {showQuickActions && <div className="lg:col-span-7 fs-card border p-gutter-md lg:p-gutter-lg flex flex-col justify-between gap-gutter-md">
                   <div className="flex items-center justify-between">
                     <h2 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
                       Quick Actions
@@ -1002,7 +1023,7 @@ export const CustomerDashboardPage: React.FC = () => {
                     </span>
                   </div>
                   <div className="grid grid-cols-3 gap-gutter-sm lg:gap-gutter-md">
-                    <button
+                    {dashboardModules.funding && <button
                       type="button"
                       onClick={() => setCustomerSection('fund')}
                       className="rounded border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background p-gutter-md flex flex-col items-center justify-center gap-2 hover:border-[var(--color-primary)] transition-colors text-center"
@@ -1015,9 +1036,9 @@ export const CustomerDashboardPage: React.FC = () => {
                       <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
                         Fund Account
                       </span>
-                    </button>
+                    </button>}
 
-                    <button
+                    {dashboardModules.withdrawals && <button
                       type="button"
                       onClick={() => setCustomerSection('withdraw')}
                       className="rounded border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background p-gutter-md flex flex-col items-center justify-center gap-2 hover:border-[var(--color-primary)] transition-colors text-center"
@@ -1030,9 +1051,9 @@ export const CustomerDashboardPage: React.FC = () => {
                       <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
                         Withdraw
                       </span>
-                    </button>
+                    </button>}
 
-                    <button
+                    {dashboardModules.transfers && <button
                       type="button"
                       onClick={() => setCustomerSection('send')}
                       className="rounded border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background p-gutter-md flex flex-col items-center justify-center gap-2 hover:border-[var(--color-primary)] transition-colors text-center"
@@ -1045,9 +1066,9 @@ export const CustomerDashboardPage: React.FC = () => {
                       <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
                         Send Money
                       </span>
-                    </button>
+                    </button>}
 
-                    <button
+                    {dashboardModules.savings && <button
                       type="button"
                       onClick={() => setCustomerSection('savings')}
                       className="rounded border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background p-gutter-md flex flex-col items-center justify-center gap-2 hover:border-[var(--color-primary)] transition-colors text-center"
@@ -1060,9 +1081,9 @@ export const CustomerDashboardPage: React.FC = () => {
                       <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
                         Save Money
                       </span>
-                    </button>
+                    </button>}
 
-                    <button
+                    {dashboardModules.loanProducts && <button
                       type="button"
                       onClick={() => openLoanSection('loan-products')}
                       className="rounded border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background p-gutter-md flex flex-col items-center justify-center gap-2 hover:border-[var(--color-primary)] transition-colors text-center"
@@ -1075,9 +1096,9 @@ export const CustomerDashboardPage: React.FC = () => {
                       <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
                         Apply for Loan
                       </span>
-                    </button>
+                    </button>}
 
-                    <button
+                    {dashboardModules.bills && <button
                       type="button"
                       onClick={() => setCustomerSection('bills')}
                       className="rounded border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background p-gutter-md flex flex-col items-center justify-center gap-2 hover:border-[var(--color-primary)] transition-colors text-center"
@@ -1090,14 +1111,14 @@ export const CustomerDashboardPage: React.FC = () => {
                       <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
                         Pay Bills
                       </span>
-                    </button>
+                    </button>}
                   </div>
-                </div>
+                </div>}
               </section>
 
               {/* Financial Summary Cards */}
-              <section className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-sm lg:gap-gutter-md items-stretch">
-                <article className="fs-card border p-gutter-md lg:p-gutter-lg flex flex-col justify-between gap-gutter-sm">
+              {showSummary && <section className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-sm lg:gap-gutter-md items-stretch">
+                {dashboardModules.savings && <article className="fs-card border p-gutter-md lg:p-gutter-lg flex flex-col justify-between gap-gutter-sm">
                   <div className="flex items-center justify-between">
                     <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       Total Savings
@@ -1115,9 +1136,9 @@ export const CustomerDashboardPage: React.FC = () => {
                   <span className="font-label text-label-sm text-[var(--color-success)]">
                     {savingsGoals.length > 0 ? `${savingsGoals.length} active plans` : 'No savings records'}
                   </span>
-                </article>
+                </article>}
 
-                <article className="fs-card border p-gutter-md lg:p-gutter-lg flex flex-col justify-between gap-gutter-sm">
+                {dashboardModules.thrift && <article className="fs-card border p-gutter-md lg:p-gutter-lg flex flex-col justify-between gap-gutter-sm">
                   <div className="flex items-center justify-between">
                     <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       Thrift Contributions
@@ -1135,9 +1156,9 @@ export const CustomerDashboardPage: React.FC = () => {
                   <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     {thriftPlans.length > 0 ? `${thriftPlans.length} active plans` : 'No thrift records'}
                   </span>
-                </article>
+                </article>}
 
-                <article className="fs-card border p-gutter-md lg:p-gutter-lg flex flex-col justify-between gap-gutter-sm">
+                {dashboardModules.activeLoans && <article className="fs-card border p-gutter-md lg:p-gutter-lg flex flex-col justify-between gap-gutter-sm">
                   <div className="flex items-center justify-between">
                     <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       Active Loans
@@ -1155,9 +1176,9 @@ export const CustomerDashboardPage: React.FC = () => {
                   <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     {activeLoan?.title ?? 'No active loans'}
                   </span>
-                </article>
+                </article>}
 
-                <article className="fs-card border p-gutter-md lg:p-gutter-lg flex flex-col justify-between gap-gutter-sm">
+                {dashboardModules.repayments && <article className="fs-card border p-gutter-md lg:p-gutter-lg flex flex-col justify-between gap-gutter-sm">
                   <div className="flex items-center justify-between">
                     <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       Next Repayment
@@ -1178,13 +1199,13 @@ export const CustomerDashboardPage: React.FC = () => {
                     </span>
                     {activeLoan ? `Due ${activeLoan.nextDueDate}` : 'No upcoming repayments'}
                   </span>
-                </article>
-              </section>
+                </article>}
+              </section>}
 
               {/* Middle Row: Financial Activity Chart + Loan Overview & Announcements */}
               <section className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg">
                 {/* Financial Activity Chart */}
-                <div className="lg:col-span-8 fs-card border p-gutter-lg flex flex-col gap-gutter-md">
+                {showActivity && <div className="lg:col-span-8 fs-card border p-gutter-lg flex flex-col gap-gutter-md">
                   <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
                     <div>
                       <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
@@ -1339,11 +1360,11 @@ export const CustomerDashboardPage: React.FC = () => {
                     </svg>
                     )}
                   </div>
-                </div>
+                </div>}
 
                 {/* Loan Overview + Announcements */}
-                <div className="lg:col-span-4 flex flex-col gap-gutter-lg">
-                  {activeLoan && (
+                <div className={`${showActivity ? 'lg:col-span-4' : 'lg:col-span-12'} flex flex-col gap-gutter-lg`}>
+                  {activeLoan && dashboardModules.activeLoans && (
                     <article className="fs-card border p-gutter-lg flex flex-col gap-gutter-md">
                       <div className="flex items-center justify-between">
                         <h2 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
@@ -1404,13 +1425,13 @@ export const CustomerDashboardPage: React.FC = () => {
                           />
                         </div>
                       </div>
-                      <button
+                      {dashboardModules.repayments && <button
                         type="button"
                         onClick={() => openRepayLoan(activeLoan.id)}
                         className="w-full py-2.5 rounded fs-btn-primary font-label text-label-lg"
                       >
                         Make Repayment
-                      </button>
+                      </button>}
                     </article>
                   )}
 
@@ -1439,9 +1460,9 @@ export const CustomerDashboardPage: React.FC = () => {
               </section>
 
               {/* Bottom Row: Recent Transactions + Savings Goals */}
-              <section className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg">
+              {(showRecentTransactions || showSavingsGoals) && <section className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg">
                 {/* Recent Transactions */}
-                <div className="lg:col-span-7 fs-card border p-gutter-lg flex flex-col gap-gutter-md">
+                {showRecentTransactions && <div className={`${showSavingsGoals ? 'lg:col-span-7' : 'lg:col-span-12'} fs-card border p-gutter-lg flex flex-col gap-gutter-md`}>
                   <div className="flex items-center justify-between">
                     <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
                       Recent Transactions
@@ -1512,10 +1533,10 @@ export const CustomerDashboardPage: React.FC = () => {
                       );
                     })}
                   </div>
-                </div>
+                </div>}
 
                 {/* Savings Goals */}
-                <div className="lg:col-span-5 fs-card border p-gutter-lg flex flex-col gap-gutter-md">
+                {showSavingsGoals && <div className={`${showRecentTransactions ? 'lg:col-span-5' : 'lg:col-span-12'} fs-card border p-gutter-lg flex flex-col gap-gutter-md`}>
                   <div className="flex items-center justify-between">
                     <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
                       Savings Goals
@@ -1571,8 +1592,8 @@ export const CustomerDashboardPage: React.FC = () => {
                       );
                     })}
                   </div>
-                </div>
-              </section>
+                </div>}
+              </section>}
             </>
           )}
           </div>

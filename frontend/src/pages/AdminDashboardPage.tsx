@@ -369,10 +369,24 @@ export const AdminDashboardPage: React.FC = () => {
   // Loan Management section depend on a hydrated permission-row response;
   // backend endpoints still enforce the same role/permission rules.
   const hasFullAdminAccess = Boolean(staffUser && (isSuperAdmin(staffUser) || staffUser.permissions?.includes('*')));
-  // Module Management is the source of truth for every portal, including the
-  // Super Admin shell. This lets Super Admin verify that disabling a module
-  // actually removes it from the admin navigation.
-  const moduleVisible = (moduleKey: string) => moduleAvailable(moduleKey);
+  const isSuperAdminSession = Boolean(staffUser && isSuperAdmin(staffUser));
+  // Super Admin can configure module availability, but must never lose access
+  // to the admin shell. Other staff roles inherit the configured state.
+  const moduleVisible = (moduleKey: string) => isSuperAdminSession || moduleAvailable(moduleKey);
+  // The admin dashboard is also a module consumer. Keep its KPIs, queues and
+  // ledger links synchronized with the module switches for non-super-admins.
+  const dashboardModules = {
+    savings: moduleVisible('savings-thrift'),
+    thrift: moduleVisible('thrift-management'),
+    transactions: moduleVisible('transactions'),
+    kyc: moduleVisible('kyc'),
+    activeLoans: moduleVisible('active-loans'),
+    repayments: moduleVisible('repayments'),
+    loanApplications: moduleVisible('loan-applications'),
+    loanApprovals: moduleVisible('loan-approvals'),
+  };
+  const showApprovalQueue = dashboardModules.kyc || dashboardModules.loanApprovals || dashboardModules.transactions;
+  const showPortfolioViews = dashboardModules.transactions || dashboardModules.savings || dashboardModules.thrift;
   const can = (permission: string) => Boolean(
     staffUser && (hasFullAdminAccess || (permissionsReady && canAccess(staffUser, permission)))
   );
@@ -1408,6 +1422,7 @@ export const AdminDashboardPage: React.FC = () => {
                   </span>
                 </article>
 
+                {dashboardModules.savings && (
                 <article className="fs-card border p-gutter-md flex flex-col justify-between gap-2">
                   <div className="flex items-center justify-between">
                     <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -1422,7 +1437,9 @@ export const AdminDashboardPage: React.FC = () => {
                     Savings module is not implemented yet
                   </span>
                 </article>
+                )}
 
+                {dashboardModules.activeLoans && (
                 <article className="fs-card border p-gutter-md flex flex-col justify-between gap-2">
                   <div className="flex items-center justify-between">
                     <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -1437,7 +1454,9 @@ export const AdminDashboardPage: React.FC = () => {
                     {serverDashboard ? `${serverDashboard.active_loans.toLocaleString()} active loans` : 'Loading database total'}
                   </span>
                 </article>
+                )}
 
+                {dashboardModules.repayments && (
                 <article className="fs-card border p-gutter-md flex flex-col justify-between gap-2">
                   <div className="flex items-center justify-between">
                     <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -1452,7 +1471,9 @@ export const AdminDashboardPage: React.FC = () => {
                     {serverDashboard ? `${serverDashboard.overdue_loans.toLocaleString()} overdue loans` : 'Loading database total'}
                   </span>
                 </article>
+                )}
 
+                {dashboardModules.kyc && (
                 <article className="fs-card border p-gutter-md flex flex-col justify-between gap-2">
                   <div className="flex items-center justify-between">
                     <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -1474,7 +1495,9 @@ export const AdminDashboardPage: React.FC = () => {
                     Requires review
                   </button>
                 </article>
+                )}
 
+                {dashboardModules.loanApplications && (
                 <article className="fs-card border p-gutter-md flex flex-col justify-between gap-2">
                   <div className="flex items-center justify-between">
                     <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -1489,36 +1512,38 @@ export const AdminDashboardPage: React.FC = () => {
                     {serverDashboard ? `${serverDashboard.pending_approvals.toLocaleString()} awaiting approval` : 'Loading database total'}
                   </span>
                 </article>
+                )}
               </section>
 
               {/* Time-series and portfolio views remain intentionally unavailable until their source ledgers exist. */}
-              <section className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg">
-                <div className="fs-card border p-gutter-lg">
+              {showPortfolioViews && <section className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg">
+                {dashboardModules.transactions && <div className="fs-card border p-gutter-lg">
                   <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
                     Financial Performance
                   </h2>
                   <p className="mt-2 font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     Time-series reporting will appear after transaction, deposit, withdrawal, disbursement and repayment events are available in the reporting ledger.
                   </p>
-                </div>
-                <div className="fs-card border p-gutter-lg">
+                </div>}
+                {(dashboardModules.savings || dashboardModules.thrift) && <div className="fs-card border p-gutter-lg">
                   <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
                     Portfolio Mix
                   </h2>
                   <p className="mt-2 font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     Portfolio distribution is not shown because savings, thrift and wallet balances are not stored in the current database schema.
                   </p>
-                </div>
-              </section>
+                </div>}
+              </section>}
 
               {/* Bottom Row: Approval Queue + Recent Institutional Transactions */}
               <section className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg">
                 {/* Approval Queue */}
-                <div className="lg:col-span-5 fs-card border p-gutter-lg flex flex-col gap-gutter-md">
+                {showApprovalQueue && <div className={`${dashboardModules.transactions ? 'lg:col-span-5' : 'lg:col-span-12'} fs-card border p-gutter-lg flex flex-col gap-gutter-md`}>
                   <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
                     Approval Queue
                   </h2>
                   <div className="divide-y divide-light-outline dark:divide-dark-outline">
+                    {dashboardModules.kyc && (
                     <div className="py-3 flex items-center justify-between gap-2">
                       <div>
                         <p className="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface">
@@ -1536,6 +1561,8 @@ export const AdminDashboardPage: React.FC = () => {
                         View Details
                       </button>
                     </div>
+                    )}
+                    {dashboardModules.loanApprovals && (
                     <div className="py-3 flex items-center justify-between gap-2">
                       <div>
                         <p className="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface">
@@ -1553,6 +1580,8 @@ export const AdminDashboardPage: React.FC = () => {
                         View Details
                       </button>
                     </div>
+                    )}
+                    {dashboardModules.transactions && (
                     <div className="py-3 flex items-center justify-between gap-2">
                       <div>
                         <p className="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface">
@@ -1570,11 +1599,12 @@ export const AdminDashboardPage: React.FC = () => {
                         View Details
                       </button>
                     </div>
+                    )}
                   </div>
-                </div>
+                </div>}
 
                 {/* Recent Institutional Transactions */}
-                <div className="lg:col-span-7 fs-card border p-gutter-lg flex flex-col gap-gutter-md">
+                {dashboardModules.transactions && <div className={`${showApprovalQueue ? 'lg:col-span-7' : 'lg:col-span-12'} fs-card border p-gutter-lg flex flex-col gap-gutter-md`}>
                   <div className="flex items-center justify-between">
                     <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
                       Recent Institutional Transactions
@@ -1654,7 +1684,7 @@ export const AdminDashboardPage: React.FC = () => {
                       </tbody>
                     </table>
                   </div>
-                </div>
+                </div>}
               </section>
             </>
           )}
