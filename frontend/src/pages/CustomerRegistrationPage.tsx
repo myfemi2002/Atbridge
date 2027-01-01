@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { BrandLogo } from '../components/BrandLogo';
 import {
   addGuarantor,
   ApiError,
@@ -201,16 +202,16 @@ export const CustomerRegistrationPage: React.FC = () => {
   const checkbox = (key: string, children: React.ReactNode, className = '') => <label className={`registration-checkbox ${className}`}><input type="checkbox" checked={Boolean(form[key])} onChange={(event) => update(key, event.target.checked)} /><span>{children}</span></label>;
   const policyLink = (label: string, anchor: string) => <button type="button" className="registration-inline-link" onClick={() => navigate('home', { anchor })}>{label}</button>;
   const [heading, subtitle] = stepHeading(step);
-  const brandName = activeThemeConfig.branding.brandName || 'Atbridge Loan';
+  const brandName = 'Atbridge Technologies Limited';
   const isComplete = step === 8;
 
-  if (isComplete) return <div className="registration-page registration-complete"><div className="registration-success-card"><span className="registration-success-icon" aria-hidden="true">✓</span><h1>Registration submitted successfully</h1><p>Thank you, {asText(form.first_name)}. Our team will review your information and supporting documents. KYC remains pending until an authorised review is completed.</p><div className="registration-reference"><span>Customer reference</span><strong>{submittedReference || 'Available in your profile'}</strong><span>Status</span><strong>Submitted · Pending verification</strong></div><div className="registration-success-actions"><button type="button" onClick={() => navigate('dashboard')} className="registration-primary-button">Go to dashboard</button><button type="button" onClick={() => pushToast('Support: support@atbridge.local · +234 800 ATBRIDGE', 'info')} className="registration-secondary-button">Contact support</button></div></div></div>;
+  if (isComplete) return <div className="registration-page registration-complete"><div className="registration-success-card"><span className="registration-success-icon" aria-hidden="true">✓</span><h1>Registration submitted successfully</h1><p>Thank you, {asText(form.first_name)}. Our team will review your information and supporting documents. KYC remains pending until an authorised review is completed.</p><div className="registration-reference"><span>Customer reference</span><strong>{submittedReference || 'Available in your profile'}</strong><span>Status</span><strong>Submitted · Pending verification</strong></div><div className="registration-success-actions"><button type="button" onClick={() => navigate('dashboard')} className="registration-primary-button">Go to dashboard</button><button type="button" onClick={() => pushToast('Support: Atbridgetech@gmail.com', 'info')} className="registration-secondary-button">Contact support</button></div></div></div>;
 
   return <div className="registration-page">
     <div className="registration-layout">
       <aside className="registration-sidebar">
         <div className="registration-sidebar-content">
-          <button type="button" onClick={() => navigate('home')} className="registration-brand"><span className="registration-brand-mark">{brandName[0]}</span><span>{brandName}</span></button>
+          <button type="button" onClick={() => navigate('home')} className="registration-brand"><BrandLogo compact darkSurface /><span>{brandName}</span></button>
           <div className="registration-sidebar-heading">Registration progress</div>
           <ol className="registration-steps">
             {stepNames.map((name, index) => { const number = index + 1; const completed = step > number; const active = step === number; return <li key={name} className={`registration-step ${active ? 'is-active' : ''} ${completed ? 'is-complete' : ''}`}><button type="button" disabled={number > step} onClick={() => number <= step && setStep(number as Step)}><span className="registration-step-marker">{completed ? '✓' : number}</span><span>{name}</span></button></li>; })}
@@ -235,7 +236,7 @@ export const CustomerRegistrationPage: React.FC = () => {
             {step === 7 && <div className="registration-form-stack"><div className="registration-review-list">{[['Account', `${asText(form.first_name)} ${asText(form.last_name)} · ${asText(form.email)}`], ['Personal', `${asText(form.city)}, ${asText(form.state)} · ${asText(form.local_government)}`], ['Employment', `${asText(form.employment_category)} · ${asText(form.employer || form.business_name)}`], ['Financial', `${asText(form.bank_name)} · account ending ${asText(form.account_number).slice(-4)}`], ['Identity', `NIN/BVN recorded · ${Object.values(documents).filter(Boolean).length} document(s)`], ['Family', `${asText(form.kin_full_name)} · ${asText(form.kin_relationship)}`]].map(([title, value], index) => <div key={title} className="registration-review-row"><div><span>{title}</span><strong>{value}</strong></div><button type="button" onClick={() => setStep((index + 1) as Step)}>Edit</button></div>)}</div><div className="registration-consents registration-review-consents">{checkbox('accuracy_accepted', 'I confirm that the information submitted is accurate.')}{checkbox('privacy_acknowledged', <>I acknowledge the {policyLink('Privacy Policy', 'why-atbridge')} and data handling notice.</>)}{checkbox('verification_authorized', 'I authorize applicable identity and employment checks.')}{checkbox('credit_check_authorized', 'I authorize a credit information check where legally applicable (optional).')}</div></div>}
             <div className="registration-actions"><div className="registration-action-divider" />{step > 1 && <button type="button" onClick={() => void saveLater()} disabled={busy || !isAuthenticated} className="registration-secondary-button">Save and continue later</button>}<button type="submit" disabled={busy} className="registration-primary-button">{busy ? <><span className="registration-spinner" />{step === 7 ? 'Submitting...' : 'Creating account...'}</> : <>{step === 7 ? 'Submit registration' : step === 1 ? 'Create account and continue' : 'Save and continue'} <span aria-hidden="true">→</span></>}</button></div>
           </form>
-          <footer className="registration-help-footer"><span className="registration-lock-icon" aria-hidden="true" /><span>Need help? <button type="button" onClick={() => pushToast('Support: support@atbridge.local · +234 800 ATBRIDGE', 'info')}>Contact support</button></span></footer>
+          <footer className="registration-help-footer"><span className="registration-lock-icon" aria-hidden="true" /><span>Need help? <button type="button" onClick={() => pushToast('Support: Atbridgetech@gmail.com', 'info')}>Contact support</button></span></footer>
         </div>
       </main>
     </div>

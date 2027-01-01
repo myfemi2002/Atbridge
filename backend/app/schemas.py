@@ -63,6 +63,57 @@ class ForgotPasswordIn(BaseModel):
     email: str = Field(min_length=3, max_length=320)
 
 
+class EmailProviderUpdateIn(BaseModel):
+    code: str = Field(min_length=2, max_length=40)
+    enabled: bool
+    priority: int = Field(ge=1, le=100)
+    primary: bool = False
+
+
+class EmailProvidersUpdateIn(BaseModel):
+    providers: list[EmailProviderUpdateIn] = Field(min_length=1, max_length=6)
+
+
+class EmailTestIn(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    provider_code: str | None = Field(default=None, max_length=40)
+
+    @field_validator("email")
+    @classmethod
+    def valid_email(cls, value: str) -> str:
+        value = value.strip().lower()
+        if "@" not in value or "." not in value.rsplit("@", 1)[-1]:
+            raise ValueError("Enter a valid email address")
+        return value
+
+
+class EmailProviderOut(BaseModel):
+    code: str
+    name: str
+    proposed_role: str
+    configured: bool
+    enabled: bool
+    primary: bool
+    priority: int
+    status: str
+    last_error: str | None = None
+    last_success_at: datetime | None = None
+    last_checked_at: datetime | None = None
+
+
+class EmailProvidersOut(BaseModel):
+    providers: list[EmailProviderOut]
+    active_provider: str | None = None
+    sandbox: bool = False
+
+
+class EmailTestOut(BaseModel):
+    status: str
+    provider: str | None = None
+    message_id: str | None = None
+    error: str | None = None
+
+
 class ResetPasswordIn(BaseModel):
     token: str = Field(min_length=20, max_length=200)
     password: str = Field(min_length=12, max_length=128)

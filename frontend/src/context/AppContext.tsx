@@ -166,6 +166,11 @@ const AUDIT_KEY = 'finserve_audit_trail_v1';
 
 const ROUTE_PATHS: Record<AppRoute, string> = {
   home: '/',
+  about: '/about',
+  services: '/services',
+  howItWorks: '/how-it-works',
+  faq: '/faq',
+  contact: '/contact',
   savings: '/savings',
   loans: '/loans',
   property: '/property',
@@ -201,6 +206,11 @@ const CUSTOMER_SECTION_PATHS: Partial<Record<CustomerSection, string>> = {
 const routeFromPath = (pathname: string): AppRoute => {
   const path = pathname.replace(/\/+$/, '') || '/';
   if (path === '/') return 'home';
+  if (path === '/about') return 'about';
+  if (path === '/services' || path === '/services/proof-of-funds') return 'services';
+  if (path === '/how-it-works') return 'howItWorks';
+  if (path === '/faq') return 'faq';
+  if (path === '/contact') return 'contact';
   if (path === '/register' || path === '/onboarding' || path.startsWith('/customer/onboarding')) return 'register';
   if (path === '/login') return 'login';
   if (path === '/auth-admin/login' || path === '/secure-atbridge-admin') return 'adminLogin';
@@ -298,6 +308,7 @@ const adminSectionFromPath = (pathname: string): AdminSection => {
   // Keep both the original short URL and the explicit deep-link URL valid.
   // The latter is useful for bookmarks and direct browser navigation.
   if (/^\/admin\/settings\/modules(?:\/module-management){1,2}\/?$/.test(pathname)) return 'module-management';
+  if (/^\/admin\/settings\/email-providers\/?$/.test(pathname)) return 'email-providers';
   const thriftOperations: Record<string, AdminSection> = {
     '/admin/thrift': 'thrift-dashboard',
     '/admin/thrift/packages': 'thrift-packages',
@@ -471,6 +482,7 @@ const pathForRoute = (
   if (route === 'admin' && options?.adminSection === 'administrator-create') path = '/admin/administrators/create';
   if (route === 'admin' && options?.adminSection === 'roles-permissions') path = '/admin/roles';
   if (route === 'admin' && options?.adminSection === 'module-management') path = '/admin/settings/modules/module-management';
+  if (route === 'admin' && options?.adminSection === 'email-providers') path = '/admin/settings/email-providers';
   const thriftPath: Partial<Record<AdminSection, string>> = {
     'thrift-dashboard': '/admin/thrift',
     'thrift-packages': '/admin/thrift/packages',
@@ -523,7 +535,7 @@ const pathForRoute = (
     const hasDedicatedCustomerPath = Boolean(CUSTOMER_SECTION_PATHS[options.customerSection]);
     if (options.customerSection !== 'kyc' && !loanSections.includes(options.customerSection) && !hasDedicatedCustomerPath) path = `${path}/${options.customerSection}`;
   }
-  const hasDedicatedAdminPath = route === 'admin' && (Boolean(options?.adminLoanProductId) || options?.adminSection === 'loan-product-create' || Boolean(options?.adminLoanApplicationId) || Boolean(options?.adminLoanId) || options?.adminSection === 'offer-letter-template-create' || Boolean(options?.adminOfferLetterTemplateId) || Boolean(options?.adminKycCustomerId) || options?.adminSection === 'kyc-settings' || options?.adminSection === 'kyc-reports' || options?.adminSection === 'accounting-settings' || options?.adminSection === 'administrators' || options?.adminSection === 'administrator-create' || options?.adminSection === 'roles-permissions' || options?.adminSection === 'module-management' || Boolean(options?.adminSection && thriftPath[options.adminSection]) || Boolean(options?.adminSection && propertyPath[options.adminSection]));
+  const hasDedicatedAdminPath = route === 'admin' && (Boolean(options?.adminLoanProductId) || options?.adminSection === 'loan-product-create' || Boolean(options?.adminLoanApplicationId) || Boolean(options?.adminLoanId) || options?.adminSection === 'offer-letter-template-create' || Boolean(options?.adminOfferLetterTemplateId) || Boolean(options?.adminKycCustomerId) || options?.adminSection === 'kyc-settings' || options?.adminSection === 'kyc-reports' || options?.adminSection === 'accounting-settings' || options?.adminSection === 'administrators' || options?.adminSection === 'administrator-create' || options?.adminSection === 'roles-permissions' || options?.adminSection === 'module-management' || options?.adminSection === 'email-providers' || Boolean(options?.adminSection && thriftPath[options.adminSection]) || Boolean(options?.adminSection && propertyPath[options.adminSection]));
   if (route === 'admin' && options?.adminSection && options.adminSection !== 'dashboard' && !hasDedicatedAdminPath && !creditConfigPath[options.adminSection] && !collectionPath[options.adminSection]) {
     path = `${path}/${options.adminSection}`;
   }
@@ -542,7 +554,7 @@ const INITIAL_AUDIT_TRAIL: AuditLogEntry[] = [
     timestamp: 'Dec 10, 2026 • 09:15 AM',
     actor: 'System Default',
     action: 'Theme Initialised',
-    details: 'Deep Emerald (#064E3B) dark mode palette loaded with Light Mode default.',
+    details: 'Atbridge Midnight navy dark mode palette loaded with Light Mode default.',
   },
   {
     id: 'aud-2',
@@ -559,6 +571,10 @@ const loadPublishedTheme = (): ThemeConfiguration => {
     if (raw) {
       const parsed = JSON.parse(raw) as ThemeConfiguration;
       if (parsed && parsed.light && parsed.dark) {
+        const isLegacyEmeraldDefault =
+          parsed.presetKey === 'emerald-navy' &&
+          String(parsed.dark.background ?? '').toUpperCase() === '#064E3B';
+        if (isLegacyEmeraldDefault) return DEFAULT_THEME_CONFIG;
         return {
           ...DEFAULT_THEME_CONFIG,
           ...parsed,
@@ -1097,8 +1113,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setPublishedTheme(next);
     setDraftTheme(null);
     setPreviewThemeOverride(null);
-    addAuditLog('Theme Reset to Default', 'Restored Deep Emerald (#064E3B) default light and dark mode palettes.');
-    pushToast('Theme reset to Deep Emerald defaults.');
+    addAuditLog('Theme Reset to Default', 'Restored the Atbridge Midnight navy and official light-mode palette.');
+    pushToast('Theme reset to Atbridge Midnight defaults.');
   };
 
   const startThemePreview = (config: ThemeConfiguration) => {
@@ -1411,7 +1427,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const rate = Number(product.annual_rate);
       const totalRepayable = Math.round(amount + amount * (rate / 100));
       const newLoan: LoanRecord = { id: `application-${Date.now()}`, title, type, principal: amount, totalRepayable, paidAmount: 0, nextInstallment: Math.round(totalRepayable / durationMonths), nextDueDate: 'Pending approval', durationMonths, rate, status: 'Pending Review' };
-      const newQueueItem: LoanQueueItem = { id: `application-${Date.now()}`, customerName: `${state.profile.firstName} ${state.profile.lastName}`, loanType: type, amount, durationMonths, creditScore: 'Pending assessment', branch: 'Atbridge Loan', status: 'Pending' };
+      const newQueueItem: LoanQueueItem = { id: `application-${Date.now()}`, customerName: `${state.profile.firstName} ${state.profile.lastName}`, loanType: type, amount, durationMonths, creditScore: 'Pending assessment', branch: 'Atbridge Technologies Limited', status: 'Pending' };
       setState((prev) => ({ ...prev, loans: [newLoan, ...prev.loans], loanQueue: [newQueueItem, ...prev.loanQueue] }));
       pushToast(`Submitted ${type} loan application for ${formatNaira(amount)}.`);
       return true;
@@ -1465,7 +1481,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         kycTier: 'Pending verification',
       },
     }));
-    pushToast('Registration completed! Welcome to your Atbridge Loan dashboard.');
+    pushToast('Registration completed! Welcome to your Atbridge Technologies Limited dashboard.');
   };
 
   const markNotificationsRead = () => {

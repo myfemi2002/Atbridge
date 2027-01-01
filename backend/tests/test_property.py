@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from app.db import SessionLocal
 from app.main import app
-from app.models import Disbursement, Loan, LoanApplication, LoanProduct, Property, PropertyFundingAllocation, PropertyPayment, PropertyPurchase, User
+from app.models import Disbursement, Loan, LoanApplication, LoanProduct, Module, Property, PropertyFundingAllocation, PropertyPayment, PropertyPurchase, User
 from app.security import hash_password
 
 
@@ -44,6 +44,19 @@ def test_property_media_validation_and_customer_gallery():
         assert admin.patch(f"/api/v1/admin/properties/{property_id}/publish", headers=headers(admin)).status_code == 200
         detail = customer.get(f"/api/v1/customer/properties/{property_id}")
         assert detail.status_code == 200 and detail.json()["media"][0]["caption"] == "Front elevation"
+
+
+def test_property_create_respects_disabled_module():
+    admin_email, admin_password = create_user("super_admin")
+    with SessionLocal() as db:
+        module = db.scalar(select(Module).where(Module.module_key == "property-financing"))
+        module.admin_enabled = False
+        db.commit()
+    with TestClient(app) as admin:
+        assert admin.post("/api/v1/auth/staff/login", json={"email": admin_email, "password": admin_password}).status_code == 200
+        response = admin.post("/api/v1/admin/properties", headers={"X-CSRF-Token": csrf(admin)}, json={"title": "Unavailable Gardens", "price": "20000", "category": "residential"})
+        assert response.status_code == 409
+        assert response.json()["detail"] == "Module is disabled"
 
 
 def test_property_payment_verification_and_sale_gates():

@@ -1,10 +1,11 @@
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from app.db import SessionLocal
 from app.main import app
-from app.models import User
+from app.models import Module, User
 from app.security import hash_password
 
 
@@ -49,6 +50,19 @@ def test_individual_thrift_lifecycle_is_idempotent():
         detail = customer.get(f"/api/v1/customer/thrift/accounts/{account_id}")
         assert detail.status_code == 200
         assert float(detail.json()["account"]["verified_contributions"]) == 5000.0
+
+
+def test_thrift_package_create_respects_disabled_module():
+    admin_email, admin_password = create_user("super_admin")
+    with SessionLocal() as db:
+        module = db.scalar(select(Module).where(Module.module_key == "thrift-management"))
+        module.admin_enabled = False
+        db.commit()
+    with TestClient(app) as admin:
+        assert admin.post("/api/v1/auth/staff/login", json={"email": admin_email, "password": admin_password}).status_code == 200
+        response = admin.post("/api/v1/admin/thrift/packages", headers={"X-CSRF-Token": csrf(admin)}, json={"name": "Unavailable Thrift", "thrift_type": "individual", "default_amount": "5000", "frequency": "monthly", "contribution_periods": 3})
+        assert response.status_code == 409
+        assert response.json()["detail"] == "Module is disabled"
 
 
 def test_rotational_group_allocation_is_locked_and_repeatable():

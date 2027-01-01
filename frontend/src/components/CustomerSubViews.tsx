@@ -972,7 +972,7 @@ export const CustomerSubViews: React.FC<CustomerSubViewsProps> = ({ section, onO
     <section className="max-w-2xl rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-gutter-lg flex flex-col gap-gutter-md">
       <h2 className="font-headline text-headline-md">Help &amp; Support</h2>
       <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-        Reach the Atbridge Loan operations desk at support@atbridge.local or
+        Reach the Atbridge Technologies Limited operations desk at Atbridgetech@gmail.com or
         submit a ticket below.
       </p>
       <form

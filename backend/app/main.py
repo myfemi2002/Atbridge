@@ -4,6 +4,7 @@ from decimal import Decimal
 import base64
 import csv
 import hashlib
+from html import escape
 import io
 import json
 import re
@@ -23,7 +24,7 @@ from .accounting_controls import accounting_readiness, journal_integrity, trial_
 from .db import Base, SessionLocal, engine, get_db
 from .dependencies import current_session, current_user, has_permission, require_csrf, require_customer_directory_access, require_permissions, require_roles, user_permission_codes
 from .finance import build_schedule, ledger_accounts, money, post_balanced_entry, quote
-from .models import AccountingMapping, AccountingPeriod, AgentRemittance, AuditEvent, BankAccount, BankReference, BankStatementImport, BankStatementTransaction, CollectionAgentProfile, CollectionAssignment, CollateralReleaseRequest, ContactSubmission, CreditAssessment, CreditAssessmentCategory, CreditAssessmentPolicyConfig, CreditAssessmentReview, CreditAssessmentTemplate, CreditAssessmentTemplateAssignment, CustomerConsent, CustomerDocument, CustomerGuarantor, CustomerNextOfKin, CustomerProfile, Department, Disbursement, EmployerRemittance, EmploymentCategory, InterestAdjustment, JournalEntry, JournalLine, KycExternalVerification, KycInformationRequest, KycRequirement, KycRequirementVersion, KycReview, KycReviewCheck, KycReviewHistory, LedgerAccount, Loan, LoanApplication, LoanApplicationCorrection, LoanApplicationDraft, LoanApplicationStatusHistory, LoanInstallment, LoanOffer, LoanOfferAcceptedDocument, LoanOfferAcceptance, LoanOfferDocument, LoanProduct, LoanProductConfiguration, LoanProductVersion, LoanSettlement, Notification, OfferLetterTemplate, OfferLetterTemplateProduct, OfferLetterTemplateVersion, OnboardingProgress, OnboardingSubmission, PasswordResetToken, Permission, PropertyFundingAllocation, PropertyPayment, PropertyPurchase, RecoveryActivity, RecoveryCase, RecoveryPromise, ReferenceLocalGovernment, ReferenceState, RefundRequest, Repayment, RepaymentAllocation, RepaymentImport, RepaymentImportRow, RepaymentReconciliation, RepaymentSetting, ReconciliationMatch, Role, RolePermission, SessionRecord, SettlementDocument, SettlementPolicy, SettlementQuotation, SettlementRequest, StaffProfile, ThemeSetting, UnappliedCredit, User, UserRole
+from .models import AccountingMapping, AccountingPeriod, AgentRemittance, AuditEvent, BankAccount, BankReference, BankStatementImport, BankStatementTransaction, CollectionAgentProfile, CollectionAssignment, CollateralReleaseRequest, ContactSubmission, CreditAssessment, CreditAssessmentCategory, CreditAssessmentPolicyConfig, CreditAssessmentReview, CreditAssessmentTemplate, CreditAssessmentTemplateAssignment, CustomerConsent, CustomerDocument, CustomerGuarantor, CustomerNextOfKin, CustomerProfile, Department, Disbursement, EmailDelivery, EmailProviderConfig, EmailWebhookEvent, EmployerRemittance, EmploymentCategory, InterestAdjustment, JournalEntry, JournalLine, KycExternalVerification, KycInformationRequest, KycRequirement, KycRequirementVersion, KycReview, KycReviewCheck, KycReviewHistory, LedgerAccount, Loan, LoanApplication, LoanApplicationCorrection, LoanApplicationDraft, LoanApplicationStatusHistory, LoanInstallment, LoanOffer, LoanOfferAcceptedDocument, LoanOfferAcceptance, LoanOfferDocument, LoanProduct, LoanProductConfiguration, LoanProductVersion, LoanSettlement, Notification, OfferLetterTemplate, OfferLetterTemplateProduct, OfferLetterTemplateVersion, OnboardingProgress, OnboardingSubmission, PasswordResetToken, Permission, PropertyFundingAllocation, PropertyPayment, PropertyPurchase, RecoveryActivity, RecoveryCase, RecoveryPromise, ReferenceLocalGovernment, ReferenceState, RefundRequest, Repayment, RepaymentAllocation, RepaymentImport, RepaymentImportRow, RepaymentReconciliation, RepaymentSetting, ReconciliationMatch, Role, RolePermission, SessionRecord, SettlementDocument, SettlementPolicy, SettlementQuotation, SettlementRequest, StaffProfile, ThemeSetting, UnappliedCredit, User, UserRole
 from .privacy import encrypt_field, lookup_digest
 from .offer_letters import generate_accepted_offer_document, generate_offer_document, render_offer_template_preview
 from .offer_letter_templates import ALLOWED_VARIABLES, DEFAULT_MASTER_HTML, content_hash, html_to_text, sanitize_html
@@ -36,7 +37,8 @@ from .models import Module, ModuleDependency, ModuleHistory
 from .module_management import availability, ensure_module_enabled, module_snapshot, operational_for_portal, seed_modules, update_module
 from .thrift import router as thrift_router
 from .property import router as property_router
-from .schemas import ModuleAvailabilityOut, ModuleBulkUpdateIn, ModuleHistoryOut, ModuleOut, ModuleUpdateIn
+from .schemas import EmailProviderOut, EmailProvidersOut, EmailProvidersUpdateIn, EmailTestIn, EmailTestOut, ModuleAvailabilityOut, ModuleBulkUpdateIn, ModuleHistoryOut, ModuleOut, ModuleUpdateIn
+from .email_service import PROVIDER_DEFINITIONS, EmailMessage, apply_webhook, ensure_email_provider_rows, provider_status, queue_email, send_test_email, verify_webhook_signature
 
 settings = get_settings()
 failed_logins: dict[str, tuple[int, datetime]] = {}
@@ -78,6 +80,7 @@ def seed_reference_data() -> None:
 
 PERMISSION_SEED = (
     ("modules.manage", "Manage module availability", "administration"),
+    ("email.providers.manage", "Manage transactional email providers", "administration"),
     ("audit.view", "View security and audit history", "administration"),
     ("customers.view", "View customers", "customers"),
     ("customers.create", "Create customers", "customers"),
@@ -623,6 +626,11 @@ async def lifespan(_: FastAPI):
         seed_access_control()
         db = SessionLocal()
         try:
+            ensure_email_provider_rows(db)
+        finally:
+            db.close()
+        db = SessionLocal()
+        try:
             seed_modules(db)
         finally:
             db.close()
@@ -747,6 +755,20 @@ def user_payload(db: Session, user: User) -> dict:
     return payload
 
 
+def _queue_user_email(db: Session, user: User | None, event_key: str, subject: str, message: str, *, html_message: str | None = None) -> None:
+    if not user or not user.email:
+        return
+    safe_message = escape(message)
+    queue_email(db, EmailMessage(to_email=user.email, to_name=f"{user.first_name} {user.last_name}".strip(), subject=subject, html=html_message or f"<p>{safe_message}</p>", text=message, event_key=event_key))
+
+
+def _queue_repayment_receipt(db: Session, repayment: Repayment) -> None:
+    loan = db.get(Loan, repayment.loan_id)
+    customer = db.get(User, loan.customer_id) if loan else None
+    if customer:
+        _queue_user_email(db, customer, f"repayment-receipt:{repayment.id}", "Your Atbridge repayment receipt", f"Your repayment of NGN {repayment.amount:,.2f} was recorded. Receipt reference: {repayment.receipt_reference or repayment.reference}.")
+
+
 def issue_session(response: Response, db: Session, user: User) -> None:
     token, csrf, expires = new_session_values()
     db.add(SessionRecord(user_id=user.id, token_hash=token_digest(token), csrf_token=csrf, expires_at=expires))
@@ -781,6 +803,70 @@ def system_status():
     return {"environment": settings.app_env, "otp_enabled": False, "external_integrations": "not_configured"}
 
 
+@app.get("/api/v1/admin/email/providers", response_model=EmailProvidersOut)
+def admin_email_providers(user: User = Depends(require_permissions("email.providers.manage")), db: Session = Depends(get_db)):
+    providers = provider_status(db, settings)
+    active = next((item["code"] for item in providers if item["enabled"] and item["primary"]), None)
+    return {"providers": providers, "active_provider": active, "sandbox": settings.app_env.lower() in {"development", "dev", "test", "testing"} and settings.email_local_sandbox}
+
+
+@app.put("/api/v1/admin/email/providers", response_model=EmailProvidersOut)
+def update_admin_email_providers(payload: EmailProvidersUpdateIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, user = auth
+    require_permissions("email.providers.manage")(user, db)
+    ensure_email_provider_rows(db)
+    known = {code for code, _name, _role, _priority in PROVIDER_DEFINITIONS}
+    if {item.code for item in payload.providers} != known:
+        raise HTTPException(status_code=422, detail="All supported email providers must be supplied")
+    if sum(1 for item in payload.providers if item.primary) > 1:
+        raise HTTPException(status_code=422, detail="Only one primary provider is allowed")
+    requested = {item.code: item for item in payload.providers}
+    statuses = {item["code"]: item for item in provider_status(db, settings)}
+    for code, item in requested.items():
+        if item.enabled and not statuses[code]["configured"]:
+            raise HTTPException(status_code=422, detail=f"{statuses[code]['name']} is not configured on the server")
+        if item.enabled and statuses[code]["status"] not in {"healthy", "sandbox"}:
+            raise HTTPException(status_code=422, detail=f"{statuses[code]['name']} must pass a test email before it can be enabled")
+    enabled = [item for item in payload.providers if item.enabled]
+    if enabled and not any(item.primary for item in enabled):
+        raise HTTPException(status_code=422, detail="Choose an enabled primary provider")
+    if any(item.primary and not item.enabled for item in payload.providers):
+        raise HTTPException(status_code=422, detail="The primary provider must be enabled")
+    if settings.app_env.lower() in {"production", "prod"} and not enabled:
+        raise HTTPException(status_code=409, detail="Production must retain at least one enabled email provider")
+    rows = {row.provider_code: row for row in db.scalars(select(EmailProviderConfig)).all()}
+    for code, item in requested.items():
+        row = rows[code]
+        row.enabled, row.priority, row.is_primary = item.enabled, item.priority, item.primary
+        row.updated_by_id, row.updated_at = user.id, datetime.now(timezone.utc)
+    audit(db, user.id, "email.providers.updated", "email_provider_config", details="Transactional email provider routing changed")
+    db.commit()
+    providers = provider_status(db, settings)
+    return {"providers": providers, "active_provider": next((item["code"] for item in providers if item["enabled"] and item["primary"]), None), "sandbox": settings.app_env.lower() in {"development", "dev", "test", "testing"} and settings.email_local_sandbox}
+
+
+@app.post("/api/v1/admin/email/test", response_model=EmailTestOut)
+def admin_email_test(payload: EmailTestIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, user = auth
+    require_permissions("email.providers.manage")(user, db)
+    return send_test_email(db, payload.email, user.id, settings, payload.provider_code)
+
+
+@app.post("/api/v1/webhooks/email/{provider}", status_code=204)
+async def email_webhook(provider: str, request: Request, db: Session = Depends(get_db)):
+    if provider not in {code for code, _name, _role, _priority in PROVIDER_DEFINITIONS}:
+        raise HTTPException(status_code=404, detail="Email provider not found")
+    body = await request.body()
+    if not verify_webhook_signature(provider, body, request.headers.get("X-Webhook-Signature"), settings):
+        raise HTTPException(status_code=401, detail="Invalid webhook signature")
+    try:
+        payload = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=400, detail="Invalid webhook payload") from exc
+    apply_webhook(db, provider, payload if isinstance(payload, dict) else {})
+    db.commit()
+
+
 @app.post("/api/v1/auth/register", response_model=MeOut, status_code=201)
 def register(payload: RegisterIn, response: Response, db: Session = Depends(get_db)):
     email = payload.email.lower()
@@ -801,6 +887,7 @@ def register(payload: RegisterIn, response: Response, db: Session = Depends(get_
     db.add(CustomerConsent(customer_id=user.id, consent_type="terms", version=payload.terms_version, accepted_at=now))
     db.add(CustomerConsent(customer_id=user.id, consent_type="privacy", version=payload.privacy_version, accepted_at=now))
     db.add(OnboardingProgress(customer_id=user.id, current_step=2, completion_percent=14, status="draft"))
+    _queue_user_email(db, user, f"account-created:{user.id}", "Welcome to Atbridge Loan", f"Your Atbridge Loan account has been created. Sign in to complete your onboarding.")
     audit(db, user.id, "customer.registered", "user", str(user.id))
     db.commit()
     db.refresh(user)
@@ -867,6 +954,8 @@ def forgot_password(payload: ForgotPasswordIn, request: Request, db: Session = D
     if user:
         token, expires = new_reset_token()
         db.add(PasswordResetToken(user_id=user.id, token_hash=token_digest(token), expires_at=expires))
+        reset_url = f"{settings.email_public_base_url.rstrip('/')}/reset-password?token={token}"
+        _queue_user_email(db, user, f"password-reset:{token_digest(token)}", "Reset your Atbridge Loan password", f"Use this link to reset your password: {reset_url}. It expires soon.", html_message=f"<p>Use the link below to reset your Atbridge Loan password.</p><p><a href=\"{escape(reset_url)}\">Reset password</a></p><p>This link expires soon.</p>")
         audit(db, user.id, "auth.password_reset_requested", "user", str(user.id))
         db.commit()
     return {"message": "If an account matches, password recovery instructions will be sent."}
@@ -1949,7 +2038,11 @@ def _record_kyc_history(db: Session, review: KycReview, customer: User, actor_id
 
 
 def _notify_user(db: Session, user_id: int, event_key: str, title: str, message: str) -> None:
-    db.add(Notification(user_id=user_id, event_key=event_key, title=title, message=message))
+    if db.scalar(select(Notification.id).where(Notification.user_id == user_id, Notification.event_key == event_key)):
+        return
+    notification = Notification(user_id=user_id, event_key=event_key, title=title, message=message)
+    db.add(notification)
+    _queue_user_email(db, db.get(User, user_id), f"notification:{event_key}", title, message)
 
 
 def _require_kyc_action_access(actor: User, review: KycReview, db: Session, permission: str) -> None:
@@ -3351,6 +3444,7 @@ def create_application(payload: LoanApplicationIn, auth=Depends(require_csrf), d
 def add_application_notification(db: Session, user_id: int, event_key: str, title: str, message: str) -> None:
     if not db.scalar(select(Notification.id).where(Notification.user_id == user_id, Notification.event_key == event_key)):
         db.add(Notification(user_id=user_id, event_key=event_key, title=title, message=message))
+        _queue_user_email(db, db.get(User, user_id), f"notification:{event_key}", title, message)
 
 
 APPROVAL_PENDING_STATUSES = ("pending_approval", "awaiting_approval")
@@ -4559,6 +4653,7 @@ def record_repayment(loan_id: int, payload: RepaymentIn, auth=Depends(require_cs
     db.add(repayment)
     db.flush()
     _confirm_repayment(db, repayment, user)
+    _queue_repayment_receipt(db, repayment)
     db.commit()
     db.refresh(repayment)
     return repayment
@@ -4646,6 +4741,7 @@ def admin_record_repayment(payload: RepaymentRecordIn, auth=Depends(require_csrf
         audit(db, user.id, "loan.repayment.submitted", "repayment", str(repayment.id), "Awaiting payment verification")
     else:
         _confirm_repayment(db, repayment, user)
+        _queue_repayment_receipt(db, repayment)
     db.commit()
     db.refresh(repayment)
     return repayment
@@ -4663,6 +4759,7 @@ def verify_repayment(repayment_id: int, payload: RepaymentVerificationIn, auth=D
         repayment.status = "rejected"; repayment.verification_status = "rejected"; repayment.rejection_reason = payload.reason or "Payment could not be verified"; repayment.verified_by_id = user.id; repayment.verified_at = datetime.now(timezone.utc); audit(db, user.id, "loan.repayment.rejected", "repayment", str(repayment.id), repayment.rejection_reason)
     else:
         _confirm_repayment(db, repayment, user)
+        _queue_repayment_receipt(db, repayment)
     db.commit(); db.refresh(repayment); return repayment
 
 

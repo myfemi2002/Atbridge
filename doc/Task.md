@@ -2,6 +2,15 @@
 
 Status legend: `[ ]` pending/unverified; `[x]` completed with recorded evidence. Add status BLOCKED/IN PROGRESS and evidence inline when actual work starts. No implementation task is marked complete by this documentation pack. Do not start production or reuse source without agreed rights. Read AGENTS.md and rules.md.
 
+## 2027-01-01 - Dark mode redesign and brand colour standardisation
+- [x] DARK-01 Replaced the legacy dominant emerald dark-mode surfaces with the Atbridge Midnight navy token system across public, authentication, customer and admin shells while preserving light mode, status colours, theme persistence and financial behaviour.
+- [x] DARK-02 Added dark-mode logo visibility handling using the supplied white-background logo backing where transparent navy lettering would otherwise lose contrast; no logo recolouring or inversion was introduced.
+- [x] DARK-03 Updated shared compatibility rules for older slate/emerald utility classes, registration styling, active navigation surfaces and brand documentation.
+- Evidence: frontend `npm.cmd run lint` passed; production build passed after one transient Vite `EPERM` retry; focused backend Property/Thrift/Module Management tests passed 11; Alembic upgrade passed; Chrome checks at 1440px, 768px and 390px showed midnight tokens, no horizontal overflow and persistent theme switching. Full backend suite reached 24 passed before the existing onboarding integration test exceeded the 120-second command limit.
+
+## 2027-01-01 - Corporate website content and brand integration
+- [x] UX-01 Corporate website content and brand integration. Official profile-backed Home, About, Services, How It Works, FAQ and Contact routes use supplied logo assets and centralized static content; CMS/content administration is deferred by decision.
+
 ## 2026-12-24 - Individual and rotational thrift management
 - [ ] THRIFT-01 Additive thrift package, account, group, schedule, contribution, allocation, payout and default records. IN PROGRESS: models and migration `z2a3b4c5d6e7` are implemented; PostgreSQL validation remains pending.
 - [ ] THRIFT-02 Permission-checked admin/customer APIs for package publication, enrolment, contribution verification, rotation allocation and payout lifecycle. IN PROGRESS: implemented and covered by focused SQLite API tests; accounting chart-of-accounts mapping and full browser UAT remain.
@@ -275,3 +284,10 @@ Task ID / date / status / dependency or blocker / changed files / actual test co
 - [x] Added instalment schedules, customer purchase detail history, document issuance, handover completion and gated sale finalisation.
 - [x] Added additive migration `b1c2d3e4f5a6_property_completion.py` using SQLite-safe Alembic batch operations.
 - Verification: isolated property migration and end-to-end test passed; frontend TypeScript/lint passed; production build passed on retry after a transient Vite temp-file EPERM. Full legacy regression run had 24 passed, 4 unrelated environment/fixture failures and 1 PostgreSQL-only skip; browser UAT and PostgreSQL validation remain outstanding.
+
+### 2027-01-01 - Static corporate website and regression correction
+- [x] Centralized official profile-backed public copy in `frontend/src/data/corporateContent.ts`; website CMS/content tables and publishing controls are explicitly deferred.
+- [x] Applied supplied brand-kit assets to the public shell, favicon, authentication and portal entry points, with documented navy/lime tokens.
+- [x] Corrected Property and Thrift regression fixtures so enabled workflow tests establish enabled module state without weakening `ensure_module_enabled`; added disabled-module endpoint tests.
+- [x] Interactive desktop/tablet/mobile browser acceptance completed with Chrome DevTools mobile metrics. Captured and inspected Home at 1440px, 768px and 390px, Contact at 390px and FAQ at 768px; tested mobile navigation, FAQ expansion, light/dark toggle and no horizontal overflow across all public routes.
+- Verification: frontend lint/build passed; focused Property/Thrift suite passed 7 tests; full regression passed 40 tests with 1 PostgreSQL-only skip; Alembic upgrade passed; public route matrix passed at 1440px, 768px and 390px.

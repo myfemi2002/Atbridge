@@ -12,7 +12,7 @@ export const ResilientImage: React.FC<ResilientImageProps> = ({
   src,
   alt,
   className = '',
-  fallbackTitle = 'Atbridge Loan Visual',
+  fallbackTitle = 'Atbridge Technologies Limited visual',
   fallbackIcon = 'account_balance',
 }) => {
   const [failed, setFailed] = useState(false);

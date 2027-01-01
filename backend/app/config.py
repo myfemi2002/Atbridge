@@ -29,6 +29,24 @@ class Settings(BaseSettings):
     offer_letter_validity_days: int | None = 4
     offer_letter_template_version: str = "service-connect-time-loan-v1"
     offer_letter_live_enabled: bool = False
+    email_local_sandbox: bool = True
+    email_from_address: str = "no-reply@atbridge.local"
+    email_from_name: str = "Atbridge Loan"
+    email_reply_to: str = ""
+    email_public_base_url: str = "http://127.0.0.1:5173"
+    brevo_api_key: str = ""
+    mailtrap_api_token: str = ""
+    mailjet_api_key: str = ""
+    mailjet_api_secret: str = ""
+    resend_api_key: str = ""
+    maileroo_api_key: str = ""
+    unitpost_api_key: str = ""
+    brevo_webhook_secret: str = ""
+    mailtrap_webhook_secret: str = ""
+    mailjet_webhook_secret: str = ""
+    resend_webhook_secret: str = ""
+    maileroo_webhook_secret: str = ""
+    unitpost_webhook_secret: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

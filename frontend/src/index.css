@@ -2,7 +2,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-deep-emerald: #064E3B;
+  --color-deep-emerald: #173B8F;
   --color-emerald-green: #059669;
   --color-bright-green: #10B981;
   --color-premium-gold: #D4AF37;
@@ -11,25 +11,25 @@
   --color-error: #DC2626;
   --color-info: #2563EB;
 
-  --color-primary-10: #002117;
-  --color-primary-20: #003829;
-  --color-primary-30: #0B513D;
-  --color-primary-40: #2B6954;
-  --color-primary-80: #95D3BA;
-  --color-primary-90: #B0F0D6;
-  --color-primary-95: #BEFEE3;
-  --color-primary-99: #F4FFF8;
+  --color-primary-10: #0B1B45;
+  --color-primary-20: #102B68;
+  --color-primary-30: #1A3E85;
+  --color-primary-40: #2D559C;
+  --color-primary-80: #A8BCE5;
+  --color-primary-90: #D3DDF2;
+  --color-primary-95: #E9EEF9;
+  --color-primary-99: #F7F9FE;
 
   --color-gold-30: #574500;
   --color-gold-95: #FFEFCC;
   --color-error-30: #93000A;
   --color-error-95: #FFEDEA;
 
-  --color-light-primary: #064E3B;
+  --color-light-primary: #173B8F;
   --color-light-on-primary: #FFFFFF;
-  --color-light-primary-container: #BEFEE3;
-  --color-light-on-primary-container: #002117;
-  --color-light-secondary: #059669;
+  --color-light-primary-container: #E9EEF9;
+  --color-light-on-primary-container: #173B8F;
+  --color-light-secondary: #3D63C6;
   --color-light-on-secondary: #FFFFFF;
   --color-light-background: #F8FAFC;
   --color-light-on-background: #0F172A;
@@ -40,20 +40,20 @@
   --color-light-outline: #E2E8F0;
   --color-light-outline-variant: #CBD5E1;
 
-  --color-dark-primary: #10B981;
-  --color-dark-on-primary: #042F24;
-  --color-dark-primary-container: rgba(110, 231, 183, 0.15);
-  --color-dark-on-primary-container: #6EE7B7;
-  --color-dark-secondary: #059669;
-  --color-dark-on-secondary: #042F24;
-  --color-dark-background: #064E3B;
-  --color-dark-on-background: #F0FDF9;
-  --color-dark-surface: #085C46;
-  --color-dark-on-surface: #F0FDF9;
-  --color-dark-surface-variant: #0A6B52;
-  --color-dark-on-surface-variant: #B7E4D6;
-  --color-dark-outline: #147A5E;
-  --color-dark-outline-variant: #1D8A6B;
+  --color-dark-primary: #2548B8;
+  --color-dark-on-primary: #FFFFFF;
+  --color-dark-primary-container: rgba(168, 207, 56, 0.15);
+  --color-dark-on-primary-container: #A8CF38;
+  --color-dark-secondary: #3D63C6;
+  --color-dark-on-secondary: #FFFFFF;
+  --color-dark-background: #0B1220;
+  --color-dark-on-background: #F1F5F9;
+  --color-dark-surface: #152238;
+  --color-dark-on-surface: #F1F5F9;
+  --color-dark-surface-variant: #1C2B42;
+  --color-dark-on-surface-variant: #A3B1C6;
+  --color-dark-outline: #2B3B53;
+  --color-dark-outline-variant: #2B3B53;
 
   --spacing-gutter-xs: 4px;
   --spacing-gutter-sm: 8px;
@@ -138,15 +138,24 @@
 /* Centralised Semantic Theme Tokens (Light Mode Default) */
 :root {
   color-scheme: light;
-  --color-primary: #064E3B;
-  --color-primary-hover: #059669;
+  /* Official Atbridge Technologies Limited brand tokens. */
+  --atbridge-navy: #173B8F;
+  --atbridge-navy-deep: #102B68;
+  --atbridge-navy-hover: #102D70;
+  --atbridge-lime: #C5F02B;
+  --atbridge-lime-surface: #F3F9DD;
+  --atbridge-lime-soft: #EAF6D0;
+  --atbridge-blue-surface: #F4F8FF;
+  --atbridge-blue-border: #D8E1F0;
+  --color-primary: #173B8F;
+  --color-primary-hover: #102D70;
   --color-primary-foreground: #FFFFFF;
-  --color-secondary: #059669;
-  --color-accent: #D4AF37;
+  --color-secondary: #3D63C6;
+  --color-accent: #C5F02B;
   --color-background: #F8FAFC;
   --color-sidebar: #FFFFFF;
   --color-header: #FFFFFF;
-  --color-footer: #064E3B;
+  --color-footer: #102B68;
   --color-surface: #FFFFFF;
   --color-surface-elevated: #F1F5F9;
   --color-modal: #FFFFFF;
@@ -155,92 +164,92 @@
   --color-border: #E2E8F0;
   --color-input: #FFFFFF;
   --color-input-border: #CBD5E1;
-  --color-input-focus: #059669;
+  --color-input-focus: #2548B8;
   --color-button-secondary: #F1F5F9;
-  --color-active-nav-bg: rgba(6, 78, 59, 0.1);
-  --color-active-nav-text: #064E3B;
+  --color-active-nav-bg: rgba(23, 59, 143, 0.1);
+  --color-active-nav-text: #173B8F;
   --color-menu-hover: #F1F5F9;
-  --color-link: #064E3B;
+  --color-link: #173B8F;
   --color-success: #059669;
   --color-warning: #D97706;
   --color-danger: #DC2626;
   --color-info: #2563EB;
-  --color-chart-primary: #059669;
+  --color-chart-primary: #3D63C6;
   --color-chart-secondary: #2563EB;
-  --color-chart-tertiary: #D4AF37;
+  --color-chart-tertiary: #A8CF38;
   --color-table-header: #F1F5F9;
   --color-table-row-hover: #F8FAFC;
   --color-scrollbar: #CBD5E1;
 
   /* Brand Accent Panels (Emerald in Light Mode, Elevated Emerald in Dark Mode) */
-  --color-brand-panel: #064E3B;
-  --color-brand-panel-elevated: #003829;
-  --color-brand-panel-border: #0B513D;
+  --color-brand-panel: #173B8F;
+  --color-brand-panel-elevated: #102B68;
+  --color-brand-panel-border: #2D559C;
   --color-brand-panel-text: #FFFFFF;
   --color-brand-panel-muted: #B0F0D6;
-  --color-admin-sidebar: #064E3B;
-  --color-admin-sidebar-border: #0B513D;
+  --color-admin-sidebar: #173B8F;
+  --color-admin-sidebar-border: #2D559C;
   --color-admin-sidebar-text: #FFFFFF;
-  --color-admin-sidebar-muted: #B0F0D6;
-  --color-admin-sidebar-hover: #0B513D;
-  --color-admin-sidebar-active-bg: #0B513D;
+  --color-admin-sidebar-muted: #D3DDF2;
+  --color-admin-sidebar-hover: #2D559C;
+  --color-admin-sidebar-active-bg: #2D559C;
   --color-admin-sidebar-active-text: #FFFFFF;
 
   --fs-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   --fs-radius-card: 8px;
 }
 
-/* Deep Emerald (#064E3B) Dark Mode Tokens */
+/* Atbridge Midnight dark-mode tokens */
 :root.dark {
   color-scheme: dark;
-  --color-primary: #10B981;
-  --color-primary-hover: #34D399;
-  --color-primary-foreground: #042F24;
-  --color-secondary: #059669;
-  --color-accent: #D4AF37;
-  --color-background: #064E3B;
-  --color-sidebar: #04382A;
-  --color-header: #04382A;
-  --color-footer: #04382A;
-  --color-surface: #085C46;
-  --color-surface-elevated: #0A6B52;
-  --color-modal: #085C46;
-  --color-text-primary: #F0FDF9;
-  --color-text-secondary: #B7E4D6;
-  --color-border: #147A5E;
-  --color-input: #04382A;
-  --color-input-border: #1D8A6B;
-  --color-input-focus: #34D399;
-  --color-button-secondary: #0A6B52;
-  --color-active-nav-bg: rgba(110, 231, 183, 0.15);
-  --color-active-nav-text: #6EE7B7;
-  --color-menu-hover: #0A6B52;
-  --color-link: #6EE7B7;
-  --color-success: #6EE7B7;
+  --color-primary: #2548B8;
+  --color-primary-hover: #345BD0;
+  --color-primary-foreground: #FFFFFF;
+  --color-secondary: #3D63C6;
+  --color-accent: #A8CF38;
+  --color-background: #0B1220;
+  --color-sidebar: #0F192B;
+  --color-header: #0F192B;
+  --color-footer: #0F192B;
+  --color-surface: #152238;
+  --color-surface-elevated: #1C2B42;
+  --color-modal: #1C2B42;
+  --color-text-primary: #F1F5F9;
+  --color-text-secondary: #A3B1C6;
+  --color-border: #2B3B53;
+  --color-input: #111C2E;
+  --color-input-border: #2B3B53;
+  --color-input-focus: #A8CF38;
+  --color-button-secondary: #1C2B42;
+  --color-active-nav-bg: rgba(37, 72, 184, 0.22);
+  --color-active-nav-text: #A8CF38;
+  --color-menu-hover: #1C2B42;
+  --color-link: #A8CF38;
+  --color-success: #34D399;
   --color-warning: #FBBF24;
-  --color-danger: #FCA5A5;
-  --color-info: #7DD3FC;
-  --color-chart-primary: #34D399;
-  --color-chart-secondary: #7DD3FC;
-  --color-chart-tertiary: #FBBF24;
-  --color-table-header: #0A6B52;
-  --color-table-row-hover: #0A6B52;
-  --color-scrollbar: #1D8A6B;
+  --color-danger: #F87171;
+  --color-info: #60A5FA;
+  --color-chart-primary: #4B74E8;
+  --color-chart-secondary: #34D399;
+  --color-chart-tertiary: #A8CF38;
+  --color-table-header: #1C2B42;
+  --color-table-row-hover: #1C2B42;
+  --color-scrollbar: #2B3B53;
 
-  --color-brand-panel: #085C46;
-  --color-brand-panel-elevated: #0A6B52;
-  --color-brand-panel-border: #147A5E;
-  --color-brand-panel-text: #F0FDF9;
-  --color-brand-panel-muted: #B7E4D6;
-  --color-admin-sidebar: #04382A;
-  --color-admin-sidebar-border: #147A5E;
-  --color-admin-sidebar-text: #F0FDF9;
-  --color-admin-sidebar-muted: #B7E4D6;
-  --color-admin-sidebar-hover: #0A6B52;
-  --color-admin-sidebar-active-bg: rgba(110, 231, 183, 0.15);
-  --color-admin-sidebar-active-text: #6EE7B7;
+  --color-brand-panel: #0F192B;
+  --color-brand-panel-elevated: #152238;
+  --color-brand-panel-border: #2B3B53;
+  --color-brand-panel-text: #F1F5F9;
+  --color-brand-panel-muted: #A3B1C6;
+  --color-admin-sidebar: #0F192B;
+  --color-admin-sidebar-border: #2B3B53;
+  --color-admin-sidebar-text: #F1F5F9;
+  --color-admin-sidebar-muted: #A3B1C6;
+  --color-admin-sidebar-hover: #1C2B42;
+  --color-admin-sidebar-active-bg: rgba(37, 72, 184, 0.22);
+  --color-admin-sidebar-active-text: #A8CF38;
 
-  --fs-card-shadow: 0 2px 8px rgba(2, 24, 18, 0.34);
+  --fs-card-shadow: 0 8px 24px rgba(3, 10, 24, 0.34);
 }
 
 @layer base {
@@ -357,7 +366,7 @@
   direction: ltr;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
-  scrollbar-color: rgba(167, 243, 208, 0.72) transparent;
+  scrollbar-color: var(--color-admin-sidebar-muted) transparent;
 }
 
 .admin-sidebar-scroll::-webkit-scrollbar {
@@ -369,13 +378,28 @@
 }
 
 .admin-sidebar-scroll::-webkit-scrollbar-thumb {
-  background: rgba(167, 243, 208, 0.72);
+  background: var(--color-admin-sidebar-muted);
   border-radius: 999px;
 }
 
 .admin-sidebar-scroll::-webkit-scrollbar-thumb:hover {
-  background: #a7f3d0;
+  background: var(--color-admin-sidebar-active-text);
 }
+
+/* Compatibility bridge for older screens that still use slate/emerald utility
+   classes. It keeps those screens on the shared midnight surface system while
+   preserving translucent semantic success/status treatments. */
+:root.dark [class*="dark:bg-slate-950"] { background-color: var(--color-background) !important; }
+:root.dark [class*="dark:bg-slate-900"] { background-color: var(--color-surface) !important; }
+:root.dark [class*="dark:bg-slate-800"] { background-color: var(--color-surface-elevated) !important; }
+:root.dark [class*="dark:border-slate-700"],
+:root.dark [class*="dark:border-slate-600"] { border-color: var(--color-border) !important; }
+:root.dark [class*="dark:text-slate-300"],
+:root.dark [class*="dark:text-slate-200"] { color: var(--color-text-secondary) !important; }
+:root.dark [class*="dark:hover:bg-slate-800"]:hover { background-color: var(--color-menu-hover) !important; }
+:root.dark [class~="bg-emerald-700"],
+:root.dark [class~="bg-emerald-800"],
+:root.dark [class~="bg-emerald-600"] { background-color: var(--color-primary) !important; }
 
 /* Shared dashboard shell: the sidebar and workspace own their scroll regions. */
 .dashboard-shell {
@@ -527,6 +551,22 @@
   color: var(--color-brand-panel-text);
 }
 
+/* Public marketing pages retain their approved light palette while fixed
+   brand utility classes inherit the midnight surfaces in dark mode. */
+:root.dark .public-site .bg-white { background-color: var(--color-surface) !important; }
+:root.dark .public-site [class*="bg-[#F4F8FF]"] { background-color: var(--color-background) !important; }
+:root.dark .public-site [class*="bg-[#F8FAFC]"] { background-color: var(--color-background) !important; }
+:root.dark .public-site [class*="bg-[#F3F9DD]"] { background-color: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface)) !important; }
+:root.dark .public-site [class*="bg-[#EAF6D0]"] { background-color: var(--color-active-nav-bg) !important; }
+:root.dark .public-site [class*="bg-[#102B68]"] { background-color: var(--color-footer) !important; }
+:root.dark .public-site [class*="bg-[#173B8F]"] { background-color: var(--color-primary) !important; }
+:root.dark .public-site [class*="text-[#102B68]"] { color: var(--color-text-primary) !important; }
+:root.dark .public-site [class*="text-[#173B8F]"] { color: var(--color-accent) !important; }
+:root.dark .public-site [class*="text-[#527000]"] { color: var(--color-accent) !important; }
+:root.dark .public-site [class*="text-slate-500"] { color: var(--color-text-secondary) !important; }
+:root.dark .public-site [class*="border-[#D8E1F0]"] { border-color: var(--color-border) !important; }
+:root.dark .public-site [class*="hover:bg-[#102D70]"]:hover { background-color: var(--color-primary-hover) !important; }
+
 .fs-table-header {
   background-color: var(--color-table-header);
   border-color: var(--color-border);
@@ -617,11 +657,11 @@
 
 /* Registration and onboarding reference layout. */
 .registration-page {
-  --registration-sidebar: #084d3e;
-  --registration-sidebar-deep: #00543d;
-  --registration-active: #087b46;
-  --registration-highlight: #16c75b;
-  --registration-bg: #f3f8f6;
+  --registration-sidebar: #173B8F;
+  --registration-sidebar-deep: #102B68;
+  --registration-active: #2548B8;
+  --registration-highlight: #C5F02B;
+  --registration-bg: #F4F8FF;
   --registration-card: #ffffff;
   --registration-text: #101828;
   --registration-muted: #58636a;
@@ -658,7 +698,7 @@
   height: 220px;
   left: -35%;
   bottom: -128px;
-  border: 1px solid rgba(22, 199, 91, .9);
+  border: 1px solid color-mix(in srgb, var(--registration-highlight) 80%, transparent);
   border-radius: 50%;
   transform: rotate(-10deg);
   pointer-events: none;
@@ -667,7 +707,7 @@
 .registration-sidebar::after {
   left: 12%;
   bottom: -182px;
-  border-color: rgba(22, 199, 91, .55);
+  border-color: color-mix(in srgb, var(--registration-highlight) 55%, transparent);
   transform: rotate(8deg);
 }
 
@@ -680,10 +720,10 @@
 .registration-step:not(:last-child)::after { position: absolute; content: ''; left: 19px; top: 42px; height: 32px; border-left: 2px solid rgba(209, 231, 221, .75); }
 .registration-step button { position: relative; z-index: 1; display: flex; align-items: center; gap: 20px; width: 100%; min-height: 54px; padding: 7px 12px 7px 4px; border-radius: 10px; color: #d1e7dd; font-size: 18px; font-weight: 500; text-align: left; }
 .registration-step button:disabled { cursor: default; }
-.registration-step.is-active button { background: rgba(8, 123, 70, .95); color: #fff; font-weight: 750; }
-.registration-step-marker { display: grid; place-items: center; flex: 0 0 39px; width: 39px; height: 39px; border: 2px solid #b6e5ce; border-radius: 50%; color: #fff; font-size: 17px; font-weight: 600; }
-.registration-step.is-active .registration-step-marker { border-color: #fff; background: var(--registration-highlight); box-shadow: 0 0 0 5px rgba(22, 199, 91, .2); }
-.registration-step.is-complete .registration-step-marker { border-color: #b6e5ce; background: #fff; color: var(--registration-sidebar); }
+.registration-step.is-active button { background: color-mix(in srgb, var(--registration-active) 95%, transparent); color: #fff; font-weight: 750; }
+.registration-step-marker { display: grid; place-items: center; flex: 0 0 39px; width: 39px; height: 39px; border: 2px solid #D3DDF2; border-radius: 50%; color: #fff; font-size: 17px; font-weight: 600; }
+.registration-step.is-active .registration-step-marker { border-color: #fff; background: var(--registration-highlight); color: var(--registration-sidebar); box-shadow: 0 0 0 5px color-mix(in srgb, var(--registration-highlight) 20%, transparent); }
+.registration-step.is-complete .registration-step-marker { border-color: #D3DDF2; background: #fff; color: var(--registration-sidebar); }
 .registration-save-note { display: flex; align-items: center; gap: 15px; max-width: 270px; margin-top: auto; color: #fff; font-size: 16px; line-height: 1.45; }
 .registration-lock-icon { position: relative; display: inline-block; flex: 0 0 auto; width: 18px; height: 16px; border: 2px solid currentColor; border-radius: 3px; }
 .registration-lock-icon::before { position: absolute; content: ''; width: 9px; height: 9px; left: 2.5px; top: -10px; border: 2px solid currentColor; border-bottom: 0; border-radius: 8px 8px 0 0; }
@@ -773,13 +813,24 @@
 .registration-reference strong + span { margin-top: 9px; }
 .registration-success-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
-:root.dark .registration-page { --registration-bg: #0b1520; --registration-card: #132430; --registration-text: #f1f5f9; --registration-muted: #a9bac5; --registration-border: #344653; --registration-inactive: #344653; --registration-sidebar: #073c32; --registration-sidebar-deep: #059669; }
-:root.dark .registration-heading p, :root.dark .registration-input::placeholder { color: #a9bac5; }
-:root.dark .registration-input, :root.dark .registration-phone-wrap, :root.dark .registration-secondary-button { background: #172b38; color: #f1f5f9; }
-:root.dark .registration-country-code { color: #6ee7b7; border-color: #344653; }
-:root.dark .registration-upload { background: #172b38; border-color: #49606d; }
-:root.dark .registration-income-note, :root.dark .registration-nested-card, :root.dark .registration-reference { background: #163e35; border-color: #286b55; }
-:root.dark .registration-alert { background: #351d25; border-color: #7f303b; }
+:root.dark .registration-page {
+  --registration-bg: var(--color-background);
+  --registration-card: var(--color-surface);
+  --registration-text: var(--color-text-primary);
+  --registration-muted: var(--color-text-secondary);
+  --registration-border: var(--color-border);
+  --registration-inactive: var(--color-border);
+  --registration-sidebar: var(--color-sidebar);
+  --registration-sidebar-deep: var(--color-primary);
+  --registration-active: var(--color-primary-hover);
+  --registration-highlight: var(--color-accent);
+}
+:root.dark .registration-heading p, :root.dark .registration-input::placeholder { color: var(--color-text-secondary); }
+:root.dark .registration-input, :root.dark .registration-phone-wrap, :root.dark .registration-secondary-button { background: var(--color-input); color: var(--color-text-primary); }
+:root.dark .registration-country-code { color: var(--color-accent); border-color: var(--color-border); }
+:root.dark .registration-upload { background: var(--color-input); border-color: var(--color-border); }
+:root.dark .registration-income-note, :root.dark .registration-nested-card, :root.dark .registration-reference { background: color-mix(in srgb, var(--color-success) 12%, var(--color-surface)); border-color: color-mix(in srgb, var(--color-success) 35%, var(--color-border)); }
+:root.dark .registration-alert { background: color-mix(in srgb, var(--color-danger) 15%, var(--color-surface)); border-color: color-mix(in srgb, var(--color-danger) 55%, var(--color-border)); color: #FCA5A5; }
 
 @media (max-width: 1100px) {
   .registration-sidebar { padding-left: 28px; padding-right: 28px; }

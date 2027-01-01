@@ -1445,6 +1445,11 @@ export interface AdminRole { id: number; code: string; name: string; description
 export interface AdminStaffDetail { user: ApiUser; profile?: { staff_reference: string; branch?: string | null; job_designation?: string | null; employment_status: string } | null; roles: AdminRole[]; }
 export interface AdminAdministratorList { items: AdminStaffDetail[]; total: number; stats: { total: number; active: number; inactive: number; suspended: number }; }
 export function fetchAdminStaff() { return request<AdminStaffDetail[]>('/api/v1/admin/staff'); }
+export interface EmailProviderStatus { code: string; name: string; proposed_role: string; configured: boolean; enabled: boolean; primary: boolean; priority: number; status: string; last_error?: string | null; last_success_at?: string | null; last_checked_at?: string | null; }
+export interface EmailProvidersResponse { providers: EmailProviderStatus[]; active_provider?: string | null; sandbox: boolean; }
+export function fetchEmailProviders() { return request<EmailProvidersResponse>('/api/v1/admin/email/providers', { cache: 'no-store' }); }
+export function updateEmailProviders(providers: Array<Pick<EmailProviderStatus, 'code' | 'enabled' | 'priority' | 'primary'>>) { return request<EmailProvidersResponse>('/api/v1/admin/email/providers', { method: 'PUT', body: JSON.stringify({ providers }) }); }
+export function sendEmailTest(email: string, provider_code?: string) { return request<{ status: string; provider?: string | null; message_id?: string | null; error?: string | null }>('/api/v1/admin/email/test', { method: 'POST', body: JSON.stringify({ email, provider_code }) }); }
 export function fetchAdminRoles() { return request<AdminRole[]>('/api/v1/admin/roles'); }
 export function fetchAdminPermissions() { return request<Array<{ id: number; code: string; name: string; module: string }>>('/api/v1/admin/permissions'); }
 export function updateAdminRolePermissions(roleId: number, role: AdminRole, permissionIds: number[]) { return request<AdminRole>(`/api/v1/admin/roles/${roleId}/permissions`, { method: 'PUT', body: JSON.stringify({ code: role.code, name: role.name, description: role.description, permission_ids: permissionIds }) }); }
@@ -1603,6 +1608,6 @@ export function adminCustomerDocumentUrl(documentId: number) {
   return `${API_URL}/api/v1/customers/me/documents/${documentId}`;
 }
 
-export function submitContactForm(payload: { name: string; phone?: string; message: string }) {
+export function submitContactForm(payload: { name: string; email?: string; phone?: string; message: string }) {
   return request('/api/v1/contact-submissions', { method: 'POST', body: JSON.stringify(payload) });
 }

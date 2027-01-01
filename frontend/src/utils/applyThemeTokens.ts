@@ -34,7 +34,7 @@ export function applyThemeConfigurationToDom(
   root.style.setProperty('--color-input-border', palette.inputBorder);
   root.style.setProperty('--color-input-focus', palette.inputFocus);
   root.style.setProperty('--color-button-secondary', palette.secondaryButton);
-  root.style.setProperty('--color-active-nav-bg', hexToRgba(palette.activeMenu, 0.15));
+  root.style.setProperty('--color-active-nav-bg', hexToRgba(palette.primary, resolvedMode === 'dark' ? 0.22 : 0.1));
   root.style.setProperty('--color-active-nav-text', palette.activeMenu);
   root.style.setProperty('--color-menu-hover', palette.menuHover);
   root.style.setProperty('--color-link', palette.link);
@@ -80,13 +80,13 @@ export function applyThemeConfigurationToDom(
   root.style.setProperty('--color-dark-outline-variant', dark.inputBorder);
 
   root.style.setProperty('--color-deep-emerald', light.primary);
-  root.style.setProperty('--color-emerald-green', palette.secondary);
-  root.style.setProperty('--color-bright-green', palette.chartPrimary);
+  root.style.setProperty('--color-emerald-green', palette.success);
+  root.style.setProperty('--color-bright-green', palette.success);
   root.style.setProperty('--color-premium-gold', palette.accent);
 
   // Brand panel & admin sidebar tokens
   if (resolvedMode === 'dark') {
-    root.style.setProperty('--color-brand-panel', palette.surface);
+    root.style.setProperty('--color-brand-panel', palette.sidebar);
     root.style.setProperty('--color-brand-panel-elevated', palette.surfaceElevated);
     root.style.setProperty('--color-brand-panel-border', palette.border);
     root.style.setProperty('--color-brand-panel-text', palette.textPrimary);
@@ -96,7 +96,7 @@ export function applyThemeConfigurationToDom(
     root.style.setProperty('--color-admin-sidebar-text', palette.textPrimary);
     root.style.setProperty('--color-admin-sidebar-muted', palette.textSecondary);
     root.style.setProperty('--color-admin-sidebar-hover', palette.menuHover);
-    root.style.setProperty('--color-admin-sidebar-active-bg', hexToRgba(palette.activeMenu, 0.15));
+    root.style.setProperty('--color-admin-sidebar-active-bg', hexToRgba(palette.primary, 0.22));
     root.style.setProperty('--color-admin-sidebar-active-text', palette.activeMenu);
   } else {
     root.style.setProperty('--color-brand-panel', light.primary);
@@ -135,10 +135,10 @@ export function applyThemeConfigurationToDom(
       ? 'none'
       : config.general.elevation === 'elevated'
       ? resolvedMode === 'dark'
-        ? '0 8px 24px rgba(2, 24, 18, 0.5)'
+      ? '0 8px 24px rgba(3, 10, 24, 0.5)'
         : '0 6px 18px rgba(15, 23, 42, 0.08)'
       : resolvedMode === 'dark'
-      ? '0 2px 8px rgba(2, 24, 18, 0.34)'
+      ? '0 2px 8px rgba(3, 10, 24, 0.34)'
       : '0 1px 2px rgba(15, 23, 42, 0.04)';
   root.style.setProperty('--fs-card-shadow', shadow);
 

@@ -40,6 +40,17 @@ def isolated_lending_fixtures():
         if interest:
             interest.admin_enabled = False
             interest.customer_enabled = False
+        # Property and Thrift workflow tests exercise the enabled path. The
+        # registry intentionally preserves operator-controlled state, so make
+        # that test precondition explicit instead of relying on a developer's
+        # local module-management settings.
+        for module_key in ("property-financing", "thrift-management"):
+            module = db.scalar(select(Module).where(Module.module_key == module_key))
+            if module:
+                module.admin_enabled = True
+                module.customer_enabled = True
+                module.operational_status = "enabled"
+                module.implementation_status = "operational"
         db.commit()
     yield
     with SessionLocal() as db:
@@ -47,4 +58,11 @@ def isolated_lending_fixtures():
         if interest:
             interest.admin_enabled = False
             interest.customer_enabled = False
-            db.commit()
+        for module_key in ("property-financing", "thrift-management"):
+            module = db.scalar(select(Module).where(Module.module_key == module_key))
+            if module:
+                module.admin_enabled = True
+                module.customer_enabled = True
+                module.operational_status = "enabled"
+                module.implementation_status = "operational"
+        db.commit()

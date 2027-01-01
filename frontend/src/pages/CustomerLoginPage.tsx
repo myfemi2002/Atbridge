@@ -1,6 +1,7 @@
 ﻿import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { ApiError, loginCustomer, loginStaff, logoutCustomer, requestPasswordReset } from '../lib/api';
+import { BrandLogo } from '../components/BrandLogo';
 
 export const CustomerLoginPage: React.FC<{ adminOnly?: boolean }> = ({ adminOnly = false }) => {
   const { navigate, theme, toggleTheme, activeThemeConfig, pushToast } = useApp();
@@ -55,9 +56,7 @@ export const CustomerLoginPage: React.FC<{ adminOnly?: boolean }> = ({ adminOnly
           onClick={() => navigate('home')}
           className="flex items-center gap-gutter-sm text-left"
         >
-          <div className="w-10 h-10 rounded bg-white text-deep-emerald dark:bg-[var(--color-primary)] dark:text-[var(--color-primary-foreground)] flex items-center justify-center font-headline text-title-lg font-bold">
-            <span>{(activeThemeConfig.branding.brandName || 'F')[0]}</span>
-          </div>
+          <BrandLogo compact darkSurface />
           <div>
             <span className="font-headline text-title-lg text-[var(--color-brand-panel-text)] block leading-none">
               {activeThemeConfig.branding.brandName}
@@ -79,7 +78,7 @@ export const CustomerLoginPage: React.FC<{ adminOnly?: boolean }> = ({ adminOnly
         </div>
 
         <span className="font-label text-label-sm text-[var(--color-brand-panel-muted)]">
-          © 2026 Atbridge Loan
+          © {new Date().getFullYear()} Atbridge Technologies Limited
         </span>
       </aside>
 
@@ -116,7 +115,7 @@ export const CustomerLoginPage: React.FC<{ adminOnly?: boolean }> = ({ adminOnly
               Welcome back
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
-              Sign in to your {staffMode ? 'Atbridge Loan staff' : 'Atbridge Loan customer'} account.
+              Sign in to your {staffMode ? 'Atbridge Technologies Limited staff' : 'Atbridge Technologies Limited customer'} account.
             </p>
           </div>
 
@@ -206,7 +205,7 @@ export const CustomerLoginPage: React.FC<{ adminOnly?: boolean }> = ({ adminOnly
           <button
             type="button"
             onClick={() =>
-              pushToast('Customer Support: +234 800 ATBRIDGE • support@atbridge.local', 'info')
+              pushToast('Customer Support: Atbridgetech@gmail.com', 'info')
             }
             className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:underline"
           >

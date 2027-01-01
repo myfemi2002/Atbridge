@@ -15,6 +15,7 @@ import { CustomerLoginPage } from './pages/CustomerLoginPage';
 import { CustomerRegistrationPage } from './pages/CustomerRegistrationPage';
 import { CustomerDashboardPage } from './pages/CustomerDashboardPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { AboutPage, ContactPage, FaqPage, HowItWorksPage, ServicesPage } from './pages/CorporatePages';
 
 const ToastOverlay: React.FC = () => {
   const { toasts, dismissToast } = useApp();
@@ -62,6 +63,16 @@ const AtbridgeRouter: React.FC = () => {
   switch (route) {
     case 'home':
       return <PublicHomePage />;
+    case 'about':
+      return <AboutPage />;
+    case 'services':
+      return <ServicesPage />;
+    case 'howItWorks':
+      return <HowItWorksPage />;
+    case 'faq':
+      return <FaqPage />;
+    case 'contact':
+      return <ContactPage />;
     case 'savings':
       return <SavingsOverviewPage />;
     case 'loans':

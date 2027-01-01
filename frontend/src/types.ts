@@ -1,5 +1,10 @@
 export type AppRoute =
   | 'home'
+  | 'about'
+  | 'services'
+  | 'howItWorks'
+  | 'faq'
+  | 'contact'
   | 'savings'
   | 'loans'
   | 'property'
@@ -125,6 +130,7 @@ export type AdminSection =
   | 'administrator-create'
   | 'roles-permissions'
   | 'module-management'
+  | 'email-providers'
   | 'settings'
   | 'appearance';
 

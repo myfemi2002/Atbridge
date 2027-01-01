@@ -2,6 +2,7 @@
 import { useApp } from '../context/AppContext';
 import { STITCH_IMAGES } from '../data/finserveData';
 import { ResilientImage } from '../components/ResilientImage';
+import { BrandLogo } from '../components/BrandLogo';
 
 export const WelcomeScreenPage: React.FC = () => {
   const { navigate, theme, toggleTheme, activeThemeConfig, pushToast } = useApp();
@@ -15,9 +16,7 @@ export const WelcomeScreenPage: React.FC = () => {
           onClick={() => navigate('home')}
           className="flex items-center gap-gutter-sm z-10 text-left"
         >
-          <div className="w-10 h-10 rounded bg-white text-deep-emerald dark:bg-[var(--color-primary)] dark:text-[var(--color-primary-foreground)] flex items-center justify-center font-headline font-bold text-title-lg">
-            <span>{(activeThemeConfig.branding.brandName || 'F')[0]}</span>
-          </div>
+          <BrandLogo compact darkSurface />
           <div className="flex flex-col">
             <span className="font-headline text-title-lg text-[var(--color-brand-panel-text)] leading-none">
               {activeThemeConfig.branding.brandName}
@@ -32,9 +31,9 @@ export const WelcomeScreenPage: React.FC = () => {
           <div className="rounded-md overflow-hidden border border-[var(--color-brand-panel-border)] bg-[var(--color-brand-panel-elevated)]">
             <ResilientImage
               src={STITCH_IMAGES.welcomeIllustration}
-              alt="Atbridge Loan digital finance cards and financial growth illustration"
+              alt="Atbridge Technologies Limited digital finance cards and financial growth illustration"
               className="w-full h-72 object-cover"
-              fallbackTitle="Atbridge Loan"
+              fallbackTitle="Atbridge Technologies Limited"
               fallbackIcon="credit_card"
             />
           </div>
@@ -49,24 +48,24 @@ export const WelcomeScreenPage: React.FC = () => {
               </div>
               <div>
                 <p className="font-title text-title-md text-[var(--color-brand-panel-text)]">
-                  CBN-Aligned Microfinance &amp; Thrift
+                  Digital lending platform
                 </p>
                 <p className="font-label text-label-sm text-[var(--color-brand-panel-muted)]">
-                  Savings, Ajo/Esusu, Loans &amp; Property Financing
+                  Responsible financial services built around clear decisions
                 </p>
               </div>
             </div>
             <span className="font-mono text-mono-sm text-premium-gold shrink-0">
-              256-BIT SSL
+              Secure access
             </span>
           </div>
         </div>
 
         <footer className="flex items-center justify-between text-[var(--color-brand-panel-muted)] z-10">
           <span className="font-label text-label-sm">
-            Powered by Atbridge Loan
+            Atbridge Technologies Limited
           </span>
-          <span className="font-label text-label-sm">NDIC Insured Partner Institutions</span>
+          <span className="font-label text-label-sm">Fast, fair and transparent credit</span>
         </footer>
       </section>
 
@@ -79,9 +78,7 @@ export const WelcomeScreenPage: React.FC = () => {
             onClick={() => navigate('home')}
             className="flex lg:hidden items-center gap-gutter-sm"
           >
-            <div className="w-9 h-9 rounded bg-[var(--color-primary)] text-[var(--color-primary-foreground)] flex items-center justify-center font-headline font-bold text-title-md">
-              <span>{(activeThemeConfig.branding.brandName || 'F')[0]}</span>
-            </div>
+            <BrandLogo compact />
             <span className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
               {activeThemeConfig.branding.brandName}
             </span>
@@ -113,7 +110,7 @@ export const WelcomeScreenPage: React.FC = () => {
             <button
               type="button"
               onClick={() =>
-                pushToast('Support Desk: support@atbridge.local • +234 800 ATBRIDGE', 'info')
+                pushToast('Support Desk: Atbridgetech@gmail.com', 'info')
               }
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-sm transition-colors"
             >
@@ -131,9 +128,9 @@ export const WelcomeScreenPage: React.FC = () => {
           <div className="lg:hidden rounded-md overflow-hidden border fs-brand-panel">
             <ResilientImage
               src={STITCH_IMAGES.welcomeIllustration}
-              alt="Atbridge Loan digital finance illustration"
+              alt="Atbridge Technologies Limited digital finance illustration"
               className="w-full h-44 object-cover"
-              fallbackTitle="Atbridge Loan"
+              fallbackTitle="Atbridge Technologies Limited"
               fallbackIcon="credit_card"
             />
           </div>
@@ -238,7 +235,7 @@ export const WelcomeScreenPage: React.FC = () => {
             </button>
           </div>
           <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            © 2026 Atbridge Loan
+            © {new Date().getFullYear()} Atbridge Technologies Limited
           </span>
         </footer>
       </main>

@@ -36,3 +36,127 @@ Statements
 KYC Verification
 Security Settings
 Help and Support
+
+
+
+Software Engineer, IT COnsultant etc
+
+
+How to build a premium cinematic dating and matching website  using codex
+
+
+
+
+
+Let work on property Loan End to End
+
+
+
+
+Work on the Communication 
+
+1. Automatic message to defaulters
+
+2. We should have a page where the system will show customer upcoming payment whose payment is in a week, also a another category  of people who payment is in  3days, 2days, 1day and on the due date , also list of customer that has overdue, The system should show it for better clarity and for the staff to know.
+
+
+Send reminder of next due date 3days before the date as reminder, at every 8am once in a day, until he pays, Always check the status of customer if the due date is in 3days  and has pay yet, 
+
+the system should automatically group t
+
+ Send SMS, Email and whatsapp if number is available, we request for there whatsapp number on registration too, 
+
+ 
+
+
+
+Having "property  Financing " and everything compacted in one place seems not the best, let use the approach of Thrift Management for property  Financing too that is well arranged and easy to understand and navigate around.
+
+
+
+
+
+i want us to work on an inventory management system for a maintaince company , with a multitant application , staff can be transfer from within an orgainzation , meaning  Mr Ojo can create an account for  ABC maintainace company and ABC maintance company can have branches called xyz limited , OXC limited , RGH limited, YKZ limited , OGA limit  under it , with department created 
+
+staff can be transfer within the organization and email and password much not change 
+
+when transfer to another branch the staff cannot access the previous branch but all the transaction done in that branch still exist and can be view by the Branch Manager of the Branch alone ,
+
+company Assest, Assest purchase, asset assignig, asset return, asset transfer within branches , asset retire, Asset history with staff assigned to with Asset transaction number 
+
+Maintains of Asset and next maintain date,
+
+due
+
+overdue
+
+repair
+
+spoil
+
+need new part purchase  and many more
+
+All dynamically 
+
+i want you to do a deep review of what i just write , think of what that can be added to it to make it an enterprise 
+
+
+HappySunday200
+
+
+
+18900 --- CAPCUT
+
+32000 --- CHATGPT
+
+15,000 -- Battery 
+
+
+
+
+On toggle is disabling for super admin also which suppose not to be 
+
+Super Admin should not be toggled
+ off  but for Admin and other roles it should take effect immediately  of what super Admin Toogled on and off
+
+
+
+When this section is zero the section title should be hidden  rather than it still showing title section 
+
+Like when is empty
+
+"FINANCIAL PRODUCTS"
+FINANCIAL OPERATIONS
+CUSTOMER MANAGEMENT
+ACCOUNTING & REPORTS
+
+1. Let change route from "http://127.0.0.1:5173/secure-atbridge-admin" to "http://127.0.0.1:5173/auth-admin/login"
+
+
+2. Let move all "Admin logins" to this ""
+
+For Admin Only
+http://127.0.0.1:5173/auth-admin/login
+
+and 
+
+For Customers Only
+http://127.0.0.1:5173/login
+
+and make it strictly use it 
+
+
+
+Customer
+http://127.0.0.1:5173/login
+
+
+Admin Login
+http://127.0.0.1:5173/auth-admin/login
+
+
+https://web--atbridge-web-develop--rk4q6hmxxwdy.code.run/auth-admin/login
+
+Email:-admin@admin.com
+
+Password:-FLWSECK@TEST1234

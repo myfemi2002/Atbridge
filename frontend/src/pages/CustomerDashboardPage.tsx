@@ -1,5 +1,6 @@
 ﻿import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { BrandLogo } from '../components/BrandLogo';
 import { CustomerThriftPage } from './CustomerThriftPage';
 import { useEffect } from 'react';
 import { formatNaira } from '../data/finserveData';
@@ -454,9 +455,7 @@ export const CustomerDashboardPage: React.FC = () => {
               onClick={() => navigate('home')}
               className="flex items-center gap-gutter-sm text-left"
             >
-              <div className="w-9 h-9 rounded bg-[var(--color-primary)] text-[var(--color-primary-foreground)] flex items-center justify-center font-headline font-bold text-title-md shrink-0">
-                <span>{(activeThemeConfig.branding.brandName || 'F')[0]}</span>
-              </div>
+              <BrandLogo compact symbolOnly imageClassName="h-7 w-7" />
               {!sidebarCollapsed && (
                 <div>
                   <span className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface block leading-none">

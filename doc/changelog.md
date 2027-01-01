@@ -1,5 +1,42 @@
 # Changelog
 
+## 2027-01-01 - Atbridge Midnight dark mode redesign
+
+### Changed
+- Replaced the legacy dark emerald surface system with the official Atbridge Midnight palette: `#0B1220` canvas, `#0F192B` header/sidebar, `#152238` cards, `#1C2B42` elevated surfaces, `#2548B8` action blue and `#A8CF38` dark-mode lime accent.
+- Standardised light-mode primary actions and navigation on the supplied Atbridge navy/lime brand tokens without changing the approved light layout.
+- Updated shared token application, active navigation fills, sidebar scrollbars, registration/onboarding dark styles and compatibility rules for older slate/emerald utility classes.
+- Preserved semantic success, warning, danger and information colours and kept actual document previews eligible to remain white.
+- Added dark-mode logo backing in public header/mobile placements because the supplied horizontal asset has navy lettering and no approved reversed logo variant.
+- Expanded `doc/AtbridgeBrandGuidelines.md` with final light/dark HEX values, contrast evidence, semantic status conventions and component usage rules.
+
+### Verification
+- `frontend` `npm.cmd run lint` -> passed.
+- `frontend` `npm.cmd run build` -> passed after a transient Vite `EPERM` temp-file failure on the first attempt; the existing large-chunk warning remains.
+- Focused backend `py -m pytest tests/test_property.py tests/test_thrift.py tests/test_module_management.py -q` -> 11 passed, 1 warning.
+- `py -m alembic upgrade head` -> passed on the local SQLite smoke database.
+- Browser checks at 1440px, 768px and 390px covered public home, login, registration, customer dashboard and admin dashboard in dark mode; no horizontal overflow was observed. Light home, dark mobile navigation, logo visibility and theme switching were captured under `doc/acceptance-screenshots/`.
+- Full backend `py -m pytest -q` reached 24 passed before the existing onboarding integration test exceeded the 120-second command limit; this redesign made no backend changes.
+
+## 2027-01-01 - Corporate website content and official brand slice
+
+### Added
+- Added profile-backed corporate home, About, Services, How It Works, FAQ and Contact routes while preserving the existing history-based React router.
+- Added the supplied Atbridge logo, symbol, favicon and Apple touch assets to `frontend/public/brand` and applied them to the public shell and key authentication/portal branding points.
+- Updated public metadata and company copy to distinguish initial services from planned expansion and remove unsupported public claims.
+
+### Verification
+- `frontend` `npm.cmd run lint` -> passed.
+- `frontend` `npm.cmd run build` -> passed with the existing Vite large-chunk warning.
+- Local browser acceptance passed at desktop, tablet and mobile widths; CMS/content administration remains intentionally deferred and production-domain verification remains pending.
+
+### 2027-01-01 - Corporate website completion pass
+
+- Centralized official profile-backed copy in `frontend/src/data/corporateContent.ts` and documented that website CMS features are deferred.
+- Reworked the public pages and shared shell to consume the static source, official brand assets and documented navy/lime tokens while preserving database-backed loan catalogue data and the real contact submission flow.
+- Made Property and Thrift regression fixtures explicit about enabled module state and added endpoint coverage proving disabled modules remain blocked.
+- Focused Property/Thrift tests: 7 passed; full backend suite: 40 passed, 1 PostgreSQL-only skipped; Alembic upgrade, frontend lint/build and public route matrix passed. Chrome screenshots were captured and inspected at desktop/tablet/mobile widths; live-provider and deployed-domain checks remain pending.
+
 ## 2026-12-24 - Individual and rotational thrift foundation
 
 ### Added

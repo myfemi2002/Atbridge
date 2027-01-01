@@ -9,6 +9,13 @@ This file is the durable project context for coding agents. It contains requirem
 - Availability refreshes on route changes, focus/visibility changes and an eight-second interval. Super Admin navigation remains visible for disabled modules.
 - Interest Adjustment is operational but disabled by default; its existing workflows are registry-controlled and do not alter product defaults.
 
+## 2027-01-01 Atbridge Midnight theme completion
+- The default configurable theme now uses official Atbridge navy/lime light-mode actions and the approved midnight navy dark palette: `#0B1220`, `#0F192B`, `#152238`, `#1C2B42`, `#111C2E`, `#2548B8`, `#345BD0`, `#A8CF38`, `#F1F5F9`, `#A3B1C6` and `#2B3B53`.
+- The existing client-side theme persistence and administrator theme editor remain in use; old locally stored Deep Emerald defaults are migrated to the new default, while intentional custom themes are preserved.
+- Public, auth, customer and admin shells inherit semantic tokens. Legacy slate/emerald utilities are bridged in dark mode; semantic status colours remain distinct.
+- The supplied horizontal logo has navy lettering and no approved reversed variant. Dark public header/mobile placements therefore use its supplied white-background asset backing; no CSS inversion or recolouring is used.
+- Browser evidence is stored in `doc/acceptance-screenshots/`; frontend checks and focused backend regressions pass. The full backend suite still pauses at the existing onboarding integration test after 24 passed tests and requires a separate investigation.
+
 ## 2026-12-20 unified collection decision
 - Collection agents operate through the existing staff/admin login and portal. Do not create a separate agent portal, mobile app, authentication flow or password store.
 - Existing staff accounts can receive multiple roles through `UserRole`; collection-specific operational data belongs in `CollectionAgentProfile`.
@@ -48,6 +55,7 @@ This file is the durable project context for coding agents. It contains requirem
 | D11 | Password recovery delivery provider and any required stronger staff authentication | Client + security | Production login gate |
 
 ## Current implementation state
+- 2027-01-01: Added an incremental corporate website slice from the supplied Atbridge Technologies Limited profile. The public history router now supports `/about`, `/services`, `/how-it-works`, `/faq` and `/contact`; the home page uses the profile-backed vision, mission, values, services and responsible-lending copy; supplied logo/favicon assets are available under `frontend/public/brand`. Existing financial routes and contact persistence were preserved. Frontend lint/build passed; browser UAT, CMS/public-marketing flags and production approvals remain open.
 - 2026-12-11: Added additive Phase 3/4 workflow foundations: database-backed loan product configuration and lifecycle/version snapshots; customer application drafts, status history, correction requests, resubmission and in-app notifications; seeded departments/roles/permissions, staff profiles and protected management endpoints. Customer loans now use the active database product catalogue for save/resume/submit flows, and admin Loan Management can create and operate product lifecycle actions. Backend tests pass 11; frontend lint/build pass.
 - 2026-12-11: Added database-backed admin customer management actions and detail views. `GET /api/v1/admin/customers/{id}` aggregates onboarding, profile, documents, applications, loans, repayments, transactions, summary metrics and audit activity. Profile edits are permission-checked and audit logged; suspension revokes sessions; delete is reversible archive behavior that preserves financial history. Backend customer-management regression coverage now passes 9 tests; frontend lint/build pass.
 - 2026-12-11: Moved admin Loan Management product creation into an accessible modal, expanded the approval queue to the full workspace width, added product management actions in a dedicated modal, and corrected admin sidebar navigation to update canonical paths such as `/admin/loans`. Product creation preserves validation, activates the saved product for immediate customer use, returns focus, confirms unsaved changes and locks background scrolling.
@@ -92,6 +100,13 @@ This file is the durable project context for coding agents. It contains requirem
 
 ## Update template
 Date / task ID / actual change / decision or assumption / evidence (test, commit or document reference) / remaining blockers / next action. Never put credentials or real customer information here.
+
+## 2027-01-01 - Corporate website finalization
+
+- Corporate website copy is static by decision and is centralized in `frontend/src/data/corporateContent.ts`; financial products, rates, balances, customer data and module availability remain dynamic.
+- The official `atbridge-brand-kit` remains the asset source. Runtime copies are under `frontend/public/brand`, and public brand tokens are declared in `frontend/src/index.css`.
+- Property/Thrift regression failures were fixture-state failures: the registry preserves operator-controlled module flags, while the test database had those modules disabled. Enabled workflow fixtures now set those modules operational; focused disabled tests retain the legitimate 409 guard.
+- Local Chrome visual acceptance is now evidenced: Home screenshots were captured at desktop/tablet/mobile widths, Contact and FAQ were inspected at responsive widths, mobile navigation and FAQ expansion worked, light/dark switching worked, and all public routes had equal document/client widths at 1440px, 768px and 390px. Production-domain verification remains separate.
 
 ## 2026-12-22 — Settled loans and closure records
 
