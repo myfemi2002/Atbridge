@@ -1,11 +1,13 @@
+from pathlib import Path
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from app.config import get_settings
 from app.db import SessionLocal
 from app.main import app
-from app.models import Role, User, UserRole
+from app.models import CustomerDocument, Role, User, UserRole
 from app.security import hash_password
 
 
@@ -83,6 +85,29 @@ def test_customer_dashboard_returns_database_backed_empty_financial_state():
         assert payload["applications"] == []
         assert payload["loans"] == []
         assert payload["transactions"] == []
+
+
+def test_customer_document_preview_uses_database_copy_when_file_is_missing():
+    suffix = uuid4().hex[:10]
+    email = f"document-preview-{suffix}@example.com"
+    password = "DocumentPreview-Atbridge-2026!"
+    content = b"\x89PNG\r\n\x1a\nsynthetic"
+    with TestClient(app) as client:
+        registered = client.post("/api/v1/auth/register", json={"first_name": "Preview", "last_name": "Customer", "email": email, "password": password, "phone": f"080{str(uuid4().int)[-8:]}", "terms_accepted": True, "privacy_accepted": True})
+        assert registered.status_code == 201
+        uploaded = client.post("/api/v1/customers/me/documents", headers=csrf(client), data={"document_type": "passport_photo"}, files={"file": ("portrait.png", content, "image/png")})
+        assert uploaded.status_code == 201
+        document_id = uploaded.json()["id"]
+
+        with SessionLocal() as db:
+            stored = db.get(CustomerDocument, document_id)
+            assert stored is not None and stored.content == content
+            storage_path = Path(get_settings().document_storage_path).resolve() / stored.storage_name
+            storage_path.unlink()
+
+        preview = client.get(f"/api/v1/customers/me/documents/{document_id}")
+        assert preview.status_code == 200
+        assert preview.content == content
 
 
 def test_admin_dashboard_returns_database_aggregates_without_demo_figures():

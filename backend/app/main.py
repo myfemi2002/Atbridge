@@ -601,6 +601,16 @@ def ensure_thrift_schema() -> None:
         connection.execute(text("ALTER TABLE thrift_packages ADD COLUMN automatic_group_creation BOOLEAN NOT NULL DEFAULT TRUE"))
 
 
+def ensure_customer_document_schema() -> None:
+    """Add the database-backed document content column to older dev databases."""
+    if "customer_documents" not in inspect(engine).get_table_names():
+        return
+    columns = {column["name"] for column in inspect(engine).get_columns("customer_documents")}
+    if "content" not in columns:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE customer_documents ADD COLUMN content BLOB"))
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     if settings.app_env == "development":
@@ -608,6 +618,7 @@ async def lifespan(_: FastAPI):
         ensure_application_assignment_columns()
         ensure_repayment_schema()
         ensure_thrift_schema()
+        ensure_customer_document_schema()
         seed_reference_data()
         seed_access_control()
         db = SessionLocal()
@@ -1388,7 +1399,7 @@ def upload_customer_document(
     (storage_dir / storage_name).write_bytes(content)
     normalized_type = document_type.strip()
     previous = db.scalar(select(CustomerDocument).where(CustomerDocument.customer_id == user.id, CustomerDocument.document_type == normalized_type).order_by(CustomerDocument.version.desc(), CustomerDocument.id.desc()))
-    document = CustomerDocument(customer_id=user.id, document_type=normalized_type, original_name=safe_name, storage_name=storage_name, mime_type=file.content_type or "application/octet-stream", size_bytes=len(content), uploaded_by_id=user.id, version=(previous.version + 1 if previous else 1), supersedes_document_id=previous.id if previous else None)
+    document = CustomerDocument(customer_id=user.id, document_type=normalized_type, original_name=safe_name, storage_name=storage_name, content=content, mime_type=file.content_type or "application/octet-stream", size_bytes=len(content), uploaded_by_id=user.id, version=(previous.version + 1 if previous else 1), supersedes_document_id=previous.id if previous else None)
     db.add(document)
     db.flush()
     if previous and previous.status in {"pending", "rejected", "replacement_requested"}:
@@ -1410,12 +1421,17 @@ def download_customer_document(document_id: int, user: User = Depends(current_us
         customer = db.get(User, document.customer_id)
         if customer:
             _ensure_kyc_scope(user, customer, db)
-    storage_path = (Path(settings.document_storage_path).resolve() / document.storage_name).resolve()
-    if storage_path.parent != Path(settings.document_storage_path).resolve() or not storage_path.is_file():
+    storage_root = Path(settings.document_storage_path).resolve()
+    storage_path = (storage_root / document.storage_name).resolve()
+    if storage_path.parent != storage_root:
         raise HTTPException(status_code=404, detail="Document content is unavailable")
     audit(db, user.id, "customer.document_accessed", "customer_document", str(document.id), f"type={document.document_type}")
     db.commit()
-    return FileResponse(storage_path, media_type=document.mime_type, filename=document.original_name)
+    if storage_path.is_file():
+        return FileResponse(storage_path, media_type=document.mime_type, filename=document.original_name)
+    if document.content:
+        return Response(content=document.content, media_type=document.mime_type, headers={"Content-Disposition": f'inline; filename="{document.original_name}"'})
+    raise HTTPException(status_code=404, detail="Document content is unavailable")
 
 
 @app.delete("/api/v1/customers/me/documents/{document_id}", status_code=204)
