@@ -27,6 +27,7 @@ import { AdminKycPage, AdminKycQueueState, DEFAULT_ADMIN_KYC_QUEUE_STATE } from 
 import { AdminAccountingPage } from './AdminAccountingPage';
 import { AdminModuleManagementPage } from './AdminModuleManagementPage';
 import { AdminEmailProvidersPage } from './AdminEmailProvidersPage';
+import { AdminCommunicationPage } from './AdminCommunicationPage';
 import { AdminThriftPages } from './AdminThriftPages';
 import { AdminPropertyPages } from './AdminPropertyPages';
 import { Pagination } from '../components/Pagination';
@@ -451,6 +452,7 @@ export const AdminDashboardPage: React.FC = () => {
     'roles-permissions': ['roles.manage'],
     'module-management': ['modules.manage'],
     'email-providers': ['email.providers.manage'],
+    communication: ['communication.dashboard.view'],
     'thrift-dashboard': ['thrift.view'],
     'thrift-packages': ['thrift.packages.view'],
     'thrift-individual': ['thrift.accounts.view'],
@@ -521,6 +523,7 @@ export const AdminDashboardPage: React.FC = () => {
       'administrator-create': 'administrators',
       'roles-permissions': 'roles-permissions',
       'module-management': 'module-management',
+      communication: 'communication-management',
       'thrift-dashboard': 'thrift-management',
       'thrift-packages': 'thrift-packages',
       'thrift-individual': 'thrift-individual',
@@ -750,6 +753,7 @@ export const AdminDashboardPage: React.FC = () => {
     'administrator-create': 'administrators',
     'roles-permissions': 'roles-permissions',
     'module-management': 'module-management',
+    communication: 'communication-management',
     'thrift-dashboard': 'thrift-management',
     'thrift-packages': 'thrift-packages',
     'thrift-individual': 'thrift-individual',
@@ -853,6 +857,7 @@ export const AdminDashboardPage: React.FC = () => {
     'roles-permissions': 'Roles & Permissions',
     'module-management': 'Module Management',
     'email-providers': 'Email Providers',
+    communication: 'Communication Management',
     settings: 'System Settings',
     appearance: 'Appearance & Theme',
   };
@@ -1099,6 +1104,7 @@ export const AdminDashboardPage: React.FC = () => {
         {can('roles.manage') && <button type="button" onClick={() => { setAdminSection('roles-permissions'); setMobileMenuOpen(false); }} className={navClass('roles-permissions')}><span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">admin_panel_settings</span><span>Roles &amp; Permissions</span></span></button>}
         {isSuperAdmin(staffUser) && <button type="button" onClick={() => { setAdminSection('module-management'); setMobileMenuOpen(false); }} className={navClass('module-management')}><span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">toggle_on</span><span>Module Management</span></span></button>}
         {can('email.providers.manage') && <button type="button" onClick={() => { setAdminSection('email-providers'); setMobileMenuOpen(false); }} className={navClass('email-providers')}><span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">mark_email_read</span><span>Email Providers</span></span></button>}
+        {can('communication.dashboard.view') && moduleVisible('communication-management') && <button type="button" onClick={() => { setAdminSection('communication'); setMobileMenuOpen(false); }} className={navClass('communication')}><span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">forum</span><span>Communication</span></span></button>}
         <button
           type="button"
           onClick={() => {
@@ -2114,6 +2120,7 @@ export const AdminDashboardPage: React.FC = () => {
           {adminSection === 'accounting-settings' && <AdminAccountingPage settingsOnly />}
           {adminSection === 'module-management' && <AdminModuleManagementPage pushToast={pushToast} refreshModuleAvailability={refreshModuleAvailability} />}
           {adminSection === 'email-providers' && <AdminEmailProvidersPage pushToast={pushToast} />}
+          {adminSection === 'communication' && <AdminCommunicationPage pushToast={pushToast} />}
           {adminSection.startsWith('thrift-') && <AdminThriftPages mode={adminSection as Parameters<typeof AdminThriftPages>[0]['mode']} />}
           {(adminSection === 'property' || adminSection.startsWith('property-')) && (
             <AdminPropertyPages mode={adminSection === 'property' ? 'property-dashboard' : adminSection as Parameters<typeof AdminPropertyPages>[0]['mode']} />
@@ -2191,7 +2198,7 @@ export const AdminDashboardPage: React.FC = () => {
                       <h2 className="font-title text-title-md">Appearance &amp; Theme Manager</h2>
                       <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
                         Active Theme: <strong>{activeThemeConfig.name}</strong>. Customise Light
-                        and Deep Emerald (#064E3B) Dark Mode colours, typography, and branding.
+                        and Atbridge Midnight (#0B1220) Dark Mode colours, typography, and branding.
                       </p>
                     </div>
                     <button

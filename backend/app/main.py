@@ -37,6 +37,8 @@ from .models import Module, ModuleDependency, ModuleHistory
 from .module_management import availability, ensure_module_enabled, module_snapshot, operational_for_portal, seed_modules, update_module
 from .thrift import router as thrift_router
 from .property import router as property_router
+from .communication import router as communication_router
+from .communication_service import ensure_communication_defaults
 from .schemas import EmailProviderOut, EmailProvidersOut, EmailProvidersUpdateIn, EmailTestIn, EmailTestOut, ModuleAvailabilityOut, ModuleBulkUpdateIn, ModuleHistoryOut, ModuleOut, ModuleUpdateIn
 from .email_service import PROVIDER_DEFINITIONS, EmailMessage, apply_webhook, ensure_email_provider_rows, provider_status, queue_email, send_test_email, verify_webhook_signature
 
@@ -81,6 +83,19 @@ def seed_reference_data() -> None:
 PERMISSION_SEED = (
     ("modules.manage", "Manage module availability", "administration"),
     ("email.providers.manage", "Manage transactional email providers", "administration"),
+    ("communication.dashboard.view", "View communication dashboard", "communication"),
+    ("communication.repayments.view", "View repayment reminder obligations", "communication"),
+    ("communication.rules.view", "View communication rules", "communication"),
+    ("communication.rules.manage", "Manage communication rules", "communication"),
+    ("communication.templates.view", "View communication templates", "communication"),
+    ("communication.templates.manage", "Edit communication templates", "communication"),
+    ("communication.templates.publish", "Publish communication templates", "communication"),
+    ("communication.providers.view", "View communication provider health", "communication"),
+    ("communication.providers.manage", "Manage communication providers", "communication"),
+    ("communication.send", "Send customer communications", "communication"),
+    ("communication.history.view", "View communication history", "communication"),
+    ("communication.reports.view", "View communication reports", "communication"),
+    ("communication.worker.run", "Run communication delivery worker", "communication"),
     ("audit.view", "View security and audit history", "administration"),
     ("customers.view", "View customers", "customers"),
     ("customers.create", "Create customers", "customers"),
@@ -293,7 +308,7 @@ def seed_access_control() -> None:
             if code == "super_admin":
                 allowed = all_permissions
             elif code == "administrator":
-                allowed = [item for item in all_permissions if item.module in {"customers", "kyc", "staff", "administration", "loan_products", "applications", "loan_approvals", "loan_offers", "loan_disbursements", "credit_assessment", "active_loans", "interest_adjustments", "repayments", "loan_recovery", "settled_loans", "accounting", "thrift", "property"}]
+                allowed = [item for item in all_permissions if item.module in {"customers", "kyc", "staff", "administration", "communication", "loan_products", "applications", "loan_approvals", "loan_offers", "loan_disbursements", "credit_assessment", "active_loans", "interest_adjustments", "repayments", "loan_recovery", "settled_loans", "accounting", "thrift", "property"}]
             elif code == "management":
                 allowed = [item for item in all_permissions if item.code.endswith(".view") or item.module in {"customers", "applications"}]
             elif code == "loan_officer":
@@ -627,6 +642,7 @@ async def lifespan(_: FastAPI):
         db = SessionLocal()
         try:
             ensure_email_provider_rows(db)
+            ensure_communication_defaults(db)
         finally:
             db.close()
         db = SessionLocal()
@@ -648,6 +664,7 @@ app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings.origins, allow_credentials=True, allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"], allow_headers=["Content-Type", "X-CSRF-Token"], expose_headers=["X-CSRF-Token"])
 app.include_router(thrift_router)
 app.include_router(property_router)
+app.include_router(communication_router)
 
 
 def audit(db: Session, actor_id: int | None, action: str, entity_type: str, entity_id: str | None = None, details: str = "") -> None:

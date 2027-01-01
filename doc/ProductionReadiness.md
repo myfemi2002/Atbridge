@@ -1,5 +1,23 @@
 # Production Readiness Report
 
+## 2027-01-01 stabilization update
+
+The final dark-mode acceptance pass is complete without another visual redesign. The Atbridge Midnight palette, approved light mode, official logo handling, theme persistence and financial workflows remain intact.
+
+### Updated evidence
+
+- Full local backend regression: **40 passed, 1 PostgreSQL-only test skipped, 1 deprecation warning in 151.61 seconds**.
+- The previously reported onboarding timeout was the prior 120-second command limit, not an application hang. The onboarding test passed independently and in the full suite.
+- Frontend TypeScript validation (`npm.cmd run lint`) passed.
+- Frontend production build passed; the existing Vite large-chunk warning remains.
+- Alembic `upgrade head` passed at revision `b4c5d6e7f8a9`.
+- Alembic `check` reports model metadata drift against the current SQLite schema. This is documented for migration review; no unapproved migration was created or applied.
+- Existing local browser evidence covers light/dark public, authentication, customer and admin surfaces at desktop, tablet and mobile sizes. Owner-led financial workflow UAT is still required.
+
+### Stabilization decision
+
+The local development baseline is stable for continued implementation, but the application remains **NOT READY for production**. No database reset, push or deployment was performed during this acceptance pass.
+
 Assessment date: 2026-12-22
 Recommendation: **NOT READY for production**
 

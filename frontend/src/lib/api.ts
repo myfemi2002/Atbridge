@@ -1538,6 +1538,40 @@ export function finaliseAdminPropertySale(purchaseId: number) { return request<P
 export async function downloadCustomerPropertyReceipt(paymentId: number): Promise<Blob> { const response = await fetch(`${API_URL}/api/v1/customer/property-payments/${paymentId}/receipt`, { credentials: 'include' }); if (!response.ok) throw new ApiError(response.status, 'Receipt is unavailable until payment verification'); return response.blob(); }
 export async function downloadCustomerPropertyStatement(purchaseId: number): Promise<Blob> { const response = await fetch(`${API_URL}/api/v1/customer/property-purchases/${purchaseId}/statement`, { credentials: 'include' }); if (!response.ok) throw new ApiError(response.status, 'Statement is unavailable'); return response.blob(); }
 
+export interface CommunicationRule {
+  id: number;
+  code: string;
+  name: string;
+  description: string;
+  kind: string;
+  enabled: boolean;
+  days_offset: number;
+  repeat_interval_days: number;
+  send_time: string;
+  timezone: string;
+  channels: string[];
+  template_code: string;
+  live_outbound_enabled: boolean;
+  updated_at?: string;
+}
+
+export interface CommunicationDashboard {
+  upcoming_count: number;
+  overdue_count: number;
+  paid_count: number;
+  total_obligations: number;
+  upcoming: Array<Record<string, string | number>>;
+  overdue: Array<Record<string, string | number>>;
+}
+
+export function fetchCommunicationDashboard() { return request<CommunicationDashboard>('/api/v1/admin/communication/dashboard', { cache: 'no-store' }); }
+export function fetchCommunicationRules() { return request<CommunicationRule[]>('/api/v1/admin/communication/rules', { cache: 'no-store' }); }
+export function updateCommunicationRule(id: number, payload: Partial<Pick<CommunicationRule, 'enabled' | 'days_offset' | 'repeat_interval_days' | 'send_time' | 'timezone' | 'channels' | 'live_outbound_enabled'>>) { return request<CommunicationRule>(`/api/v1/admin/communication/rules/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }); }
+export function fetchCommunicationHistory() { return request<Array<Record<string, unknown>>>('/api/v1/admin/communication/history', { cache: 'no-store' }); }
+export function runCommunicationWorker() { return request<{ processed: number; rules_created: number }>('/api/v1/admin/communication/worker/run-once', { method: 'POST' }); }
+export function fetchCommunicationPreferences() { return request<Record<string, unknown>>('/api/v1/customer/communication/preferences', { cache: 'no-store' }); }
+export function updateCommunicationPreferences(payload: Record<string, unknown>) { return request<Record<string, unknown>>('/api/v1/customer/communication/preferences', { method: 'PATCH', body: JSON.stringify(payload) }); }
+
 export function fetchAdminCustomers() {
   return request<ApiUser[]>('/api/v1/admin/customers', { cache: 'no-store' });
 }

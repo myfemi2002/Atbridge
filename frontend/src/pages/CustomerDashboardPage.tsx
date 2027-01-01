@@ -10,6 +10,7 @@ import { CustomerLoanCentrePages } from './CustomerLoanCentrePages';
 import { CustomerSection } from '../types';
 import { CustomerKycPage } from './CustomerKycPage';
 import { CustomerPropertyPage } from './CustomerPropertyPage';
+import { CustomerCommunicationPage } from './CustomerCommunicationPage';
 import { getOnboarding, logoutCustomer, OnboardingProgress } from '../lib/api';
 
 const onboardingStageLabel = (progress: OnboardingProgress | null) => {
@@ -687,6 +688,10 @@ export const CustomerDashboardPage: React.FC = () => {
                 </span>
                 {!sidebarCollapsed && <span>Help and Support</span>}
               </button>
+              <button type="button" onClick={() => setCustomerSection('communication')} className={navItemClass('communication')}>
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+                {!sidebarCollapsed && <span>Communication Preferences</span>}
+              </button>
             </div>}
           </nav>
         </div>
@@ -886,7 +891,7 @@ export const CustomerDashboardPage: React.FC = () => {
               </div>
               {customerSection !== 'kyc' && isLoanSection ? (
                 <CustomerLoanCentrePages
-                  section={(customerSection === 'loans' ? 'loan-overview' : customerSection) as Exclude<CustomerSection, 'dashboard' | 'accounts' | 'transactions' | 'savings' | 'thrift' | 'loans' | 'property' | 'fund' | 'withdraw' | 'send' | 'bills' | 'beneficiaries' | 'statements' | 'security' | 'support' | 'kyc'>}
+                  section={(customerSection === 'loans' ? 'loan-overview' : customerSection) as Exclude<CustomerSection, 'dashboard' | 'accounts' | 'transactions' | 'savings' | 'thrift' | 'loans' | 'property' | 'fund' | 'withdraw' | 'send' | 'bills' | 'beneficiaries' | 'statements' | 'security' | 'support' | 'communication' | 'kyc'>}
                   productId={customerProductId}
                   applicationId={customerApplicationId}
                   loanId={customerLoanId}
@@ -897,6 +902,8 @@ export const CustomerDashboardPage: React.FC = () => {
                 <CustomerThriftPage />
               ) : customerSection === 'property' ? (
                 <CustomerPropertyPage />
+              ) : customerSection === 'communication' ? (
+                <CustomerCommunicationPage pushToast={pushToast} />
               ) : (
                 <CustomerSubViews
                   section={customerSection}

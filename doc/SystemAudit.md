@@ -1,6 +1,32 @@
 # Atbridge System Audit
 
-Audit date: 2026-12-22
+## 2027-01-01 final dark-mode acceptance and regression stabilization
+
+This addendum records the final acceptance pass for the Atbridge Midnight redesign. The approved navy/lime branding, light mode, logo assets, static corporate website content, theme persistence and financial status colours were preserved. No CMS, database reset, destructive migration, push or deployment was performed.
+
+### Stabilization evidence
+
+| Check | Result |
+|---|---|
+| `Push-Location backend; py -m pytest -vv --maxfail=1 --durations=25` | **40 passed, 1 PostgreSQL-only skipped, 1 warning in 151.61s** |
+| Focused onboarding test | **1 passed in 15.06s**; it also passed in the full suite |
+| `Push-Location backend; py -m alembic upgrade head` | Passed; current revision and head are `b4c5d6e7f8a9` |
+| `Push-Location backend; py -m alembic check` | Reports pre-existing SQLAlchemy model/schema metadata drift; no migration was generated or applied |
+| `Push-Location frontend; npm.cmd run lint` | Passed (`tsc --noEmit`) |
+| `Push-Location frontend; npm.cmd run build` | Passed; existing large-chunk warning remains |
+| Local browser acceptance evidence | Existing screenshots cover public, authentication, customer and admin surfaces at desktop/tablet/mobile widths; no horizontal overflow was observed |
+
+### Onboarding timeout finding
+
+The previously reported onboarding “timeout” was not an application deadlock. The affected test passes independently and in the complete suite. The earlier command stopped at the 120-second shell limit while the complete 41-item suite required 151.61 seconds. The slowest tests are multi-step financial integrations and repeated production-strength Argon2 password hashing. Hashing was not weakened and the test was not skipped or changed.
+
+### Remaining verification blockers
+
+- PostgreSQL fresh/upgrade/concurrency validation still requires an authenticated disposable PostgreSQL database.
+- `alembic check` identifies model metadata drift that must be reconciled in a separately approved migration review; the database remains at the recorded migration head.
+- Provider sandbox configuration, backup/restore evidence, production secrets/HTTPS and owner-led browser UAT remain outstanding.
+
+Audit date: 2027-01-01 (stabilization addendum; historical findings below remain dated)
 Scope: repository, FastAPI routes/models/migrations, React routes/API calls, tests, configuration and release controls.
 Evidence is local only; no PostgreSQL, browser UAT, provider sandbox or production deployment was performed.
 

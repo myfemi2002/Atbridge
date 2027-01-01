@@ -727,3 +727,8 @@ Record factual project changes in reverse chronological order. This is a documen
 - Extended accounting readiness with persisted property-specific mapping and review issues without inventing Finance classifications.
 - Added `doc/PropertyAccounting.md` and `doc/PropertyManagementUAT.md`.
 - Verification: isolated full backend suite `30 passed, 1 skipped`; focused property suite `3 passed`; frontend lint/build passed; current head `d1e2f3a4b5c6`. PostgreSQL, real browser UAT and backup restoration remain unverified.
+# 2027-01-01
+
+- Added Communication Management APIs/UI, customer channel preferences, repayment reminder scheduling, template versioning, delivery history and focused tests.
+- Added additive migration `c5d6e7f8a9b0_communication_management.py`.
+- Fixed the local registration reference-data failure by loading the current backend process; `/api/v1/reference/states`, `/employment-categories` and `/banks` now return 200.

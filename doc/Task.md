@@ -291,3 +291,10 @@ Task ID / date / status / dependency or blocker / changed files / actual test co
 - [x] Corrected Property and Thrift regression fixtures so enabled workflow tests establish enabled module state without weakening `ensure_module_enabled`; added disabled-module endpoint tests.
 - [x] Interactive desktop/tablet/mobile browser acceptance completed with Chrome DevTools mobile metrics. Captured and inspected Home at 1440px, 768px and 390px, Contact at 390px and FAQ at 768px; tested mobile navigation, FAQ expansion, light/dark toggle and no horizontal overflow across all public routes.
 - Verification: frontend lint/build passed; focused Property/Thrift suite passed 7 tests; full regression passed 40 tests with 1 PostgreSQL-only skip; Alembic upgrade passed; public route matrix passed at 1440px, 768px and 390px.
+# Communication Management completion slice (2027-01-01)
+
+- Added additive communication preferences, templates/version history, rules, scheduled messages, channel history and idempotent rule runs.
+- Added shared reminder classification from loan installments, customer preferences, in-app delivery and the existing transactional email outbox integration.
+- Added `/admin/communication`, `/customer/communication`, RBAC permissions and `communication-management` module registration.
+- Added a separate `python -m app.communication_worker` worker entry point; default reminder rules remain disabled and local email remains sandboxed.
+- Verified local reference-data endpoints after restarting a stale API process: states, employment categories and banks all return HTTP 200.

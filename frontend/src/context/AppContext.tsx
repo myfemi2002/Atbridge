@@ -200,6 +200,7 @@ const CUSTOMER_SECTION_PATHS: Partial<Record<CustomerSection, string>> = {
   statements: '/customer/statements',
   security: '/customer/security',
   support: '/customer/support',
+  communication: '/customer/communication',
   kyc: '/customer/kyc',
 };
 
@@ -263,6 +264,7 @@ const customerLoanPathFromPath = (pathname: string): { section: CustomerSection;
   if (offerDetail) return { section: 'offer-detail', productId: null, applicationId: Number(offerDetail[1]), loanId: null };
   if (loanDetail) return { section: 'active-loan-detail', productId: null, applicationId: null, loanId: Number(loanDetail[1]) };
   if (path === '/customer/kyc' || path === '/dashboard/kyc') return { section: 'kyc', productId: null, applicationId: null, loanId: null };
+  if (path === '/customer/communication') return { section: 'communication', productId: null, applicationId: null, loanId: null };
   const sectionMap: Array<[RegExp, CustomerSection]> = [
     [/^\/(?:customer\/thrift|dashboard\/thrift)(?:\/accounts\/\d+)?$/, 'thrift'],
     [/^\/(?:customer|dashboard)\/accounts$/, 'accounts'],
@@ -309,6 +311,7 @@ const adminSectionFromPath = (pathname: string): AdminSection => {
   // The latter is useful for bookmarks and direct browser navigation.
   if (/^\/admin\/settings\/modules(?:\/module-management){1,2}\/?$/.test(pathname)) return 'module-management';
   if (/^\/admin\/settings\/email-providers\/?$/.test(pathname)) return 'email-providers';
+  if (/^\/admin\/communication\/?$/.test(pathname)) return 'communication';
   const thriftOperations: Record<string, AdminSection> = {
     '/admin/thrift': 'thrift-dashboard',
     '/admin/thrift/packages': 'thrift-packages',
@@ -483,6 +486,7 @@ const pathForRoute = (
   if (route === 'admin' && options?.adminSection === 'roles-permissions') path = '/admin/roles';
   if (route === 'admin' && options?.adminSection === 'module-management') path = '/admin/settings/modules/module-management';
   if (route === 'admin' && options?.adminSection === 'email-providers') path = '/admin/settings/email-providers';
+  if (route === 'admin' && options?.adminSection === 'communication') path = '/admin/communication';
   const thriftPath: Partial<Record<AdminSection, string>> = {
     'thrift-dashboard': '/admin/thrift',
     'thrift-packages': '/admin/thrift/packages',
@@ -535,7 +539,7 @@ const pathForRoute = (
     const hasDedicatedCustomerPath = Boolean(CUSTOMER_SECTION_PATHS[options.customerSection]);
     if (options.customerSection !== 'kyc' && !loanSections.includes(options.customerSection) && !hasDedicatedCustomerPath) path = `${path}/${options.customerSection}`;
   }
-  const hasDedicatedAdminPath = route === 'admin' && (Boolean(options?.adminLoanProductId) || options?.adminSection === 'loan-product-create' || Boolean(options?.adminLoanApplicationId) || Boolean(options?.adminLoanId) || options?.adminSection === 'offer-letter-template-create' || Boolean(options?.adminOfferLetterTemplateId) || Boolean(options?.adminKycCustomerId) || options?.adminSection === 'kyc-settings' || options?.adminSection === 'kyc-reports' || options?.adminSection === 'accounting-settings' || options?.adminSection === 'administrators' || options?.adminSection === 'administrator-create' || options?.adminSection === 'roles-permissions' || options?.adminSection === 'module-management' || options?.adminSection === 'email-providers' || Boolean(options?.adminSection && thriftPath[options.adminSection]) || Boolean(options?.adminSection && propertyPath[options.adminSection]));
+  const hasDedicatedAdminPath = route === 'admin' && (Boolean(options?.adminLoanProductId) || options?.adminSection === 'loan-product-create' || Boolean(options?.adminLoanApplicationId) || Boolean(options?.adminLoanId) || options?.adminSection === 'offer-letter-template-create' || Boolean(options?.adminOfferLetterTemplateId) || Boolean(options?.adminKycCustomerId) || options?.adminSection === 'kyc-settings' || options?.adminSection === 'kyc-reports' || options?.adminSection === 'accounting-settings' || options?.adminSection === 'administrators' || options?.adminSection === 'administrator-create' || options?.adminSection === 'roles-permissions' || options?.adminSection === 'module-management' || options?.adminSection === 'email-providers' || options?.adminSection === 'communication' || Boolean(options?.adminSection && thriftPath[options.adminSection]) || Boolean(options?.adminSection && propertyPath[options.adminSection]));
   if (route === 'admin' && options?.adminSection && options.adminSection !== 'dashboard' && !hasDedicatedAdminPath && !creditConfigPath[options.adminSection] && !collectionPath[options.adminSection]) {
     path = `${path}/${options.adminSection}`;
   }

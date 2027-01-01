@@ -400,6 +400,18 @@
 :root.dark [class~="bg-emerald-700"],
 :root.dark [class~="bg-emerald-800"],
 :root.dark [class~="bg-emerald-600"] { background-color: var(--color-primary) !important; }
+:root.dark [class~="bg-emerald-50"],
+:root.dark [class~="bg-emerald-100"],
+:root.dark [class~="bg-emerald-950\/30"] {
+  background-color: color-mix(in srgb, var(--color-surface-elevated) 88%, var(--color-primary) 12%) !important;
+}
+:root.dark [class~="text-emerald-700"],
+:root.dark [class~="text-emerald-600"] { color: var(--color-active-nav-text) !important; }
+:root.dark [class~="text-emerald-800"],
+:root.dark [class~="text-emerald-900"] { color: var(--color-success) !important; }
+:root.dark [class~="text-emerald-950"] { color: var(--color-text-primary) !important; }
+:root.dark [class~="border-emerald-200"],
+:root.dark [class~="border-emerald-900"] { border-color: var(--color-border) !important; }
 
 /* Shared dashboard shell: the sidebar and workspace own their scroll regions. */
 .dashboard-shell {

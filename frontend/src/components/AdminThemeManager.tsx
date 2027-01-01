@@ -594,7 +594,7 @@ export const AdminThemeManager: React.FC = () => {
                     className="rounded border fs-input px-3 py-2 font-body text-body-md"
                   >
                     <option value="light">Light Mode (Recommended Default)</option>
-                    <option value="dark">Dark Mode (Deep Emerald #064E3B)</option>
+                    <option value="dark">Dark Mode (Atbridge Midnight #0B1220)</option>
                     <option value="system">System Default</option>
                   </select>
                 </label>
@@ -1615,8 +1615,8 @@ export const AdminThemeManager: React.FC = () => {
             ) : (
               <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 This will restore all Light Mode and Dark Mode colours to the default{' '}
-                <strong>Deep Emerald</strong> configuration (#064E3B background, #04382A sidebar
-                &amp; header, #085C46 cards, and #10B981 primary actions) and discard any saved
+                <strong>Atbridge Midnight</strong> configuration (#0B1220 background, #0F192B sidebar
+                &amp; header, #152238 cards, and #2548B8 primary actions) and discard any saved
                 drafts.
               </p>
             )}

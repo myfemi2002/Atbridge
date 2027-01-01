@@ -7,6 +7,7 @@ from .module_management import seed_modules
 from .security import hash_password
 from .config import get_settings
 from .email_service import ensure_email_provider_rows
+from .communication_service import ensure_communication_defaults
 
 
 def main() -> None:
@@ -36,6 +37,7 @@ def main() -> None:
         # controlled availability settings.
         seed_modules(db)
         ensure_email_provider_rows(db)
+        ensure_communication_defaults(db)
     print("Atbridge admin and baseline data bootstrap completed. Existing admin password was not changed.")
 
 

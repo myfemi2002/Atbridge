@@ -159,3 +159,9 @@ Date / task ID / actual change / decision or assumption / evidence (test, commit
 - The approval-only `ApplicationsTable` uses a compact fixed layout with smaller text, tighter tracking and reduced cell padding.
 - Do not restore the approval queue's `min-w-[1250px]` requirement: it was the direct cause of the bottom horizontal scrollbar at normal desktop widths.
 - Long applicant, reference and loan-product values are truncated inside their cells so the full queue remains within the available content width.
+# 2027-01-01 Communication Management
+
+- Communication delivery reuses the existing email outbox/adapters. Do not create a second email provider engine.
+- Reminder classification reads `LoanInstallment` schedule and paid fields and must never mutate financial records.
+- SMS/WhatsApp are intentionally not configured until approved providers and consent controls exist.
+- Local development uses the email sandbox; all seeded communication rules are disabled by default.

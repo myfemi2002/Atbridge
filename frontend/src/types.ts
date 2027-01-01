@@ -46,6 +46,7 @@ export type CustomerSection =
   | 'statements'
   | 'security'
   | 'support'
+  | 'communication'
   | 'kyc';
 
 export type AdminSection =
@@ -131,6 +132,7 @@ export type AdminSection =
   | 'roles-permissions'
   | 'module-management'
   | 'email-providers'
+  | 'communication'
   | 'settings'
   | 'appearance';
 
