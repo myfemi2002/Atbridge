@@ -48,6 +48,37 @@ def require_roles(*roles: str):
     return dependency
 
 
+CUSTOMER_DIRECTORY_ROLES = frozenset({
+    "super_admin",
+    "administrator",
+    "compliance_officer",
+    "loan_officer",
+    "credit_officer",
+    "approving_officer",
+    "management",
+})
+
+
+def normalized_role_code(role: str | None) -> str:
+    return (role or "").strip().lower().replace("-", "_").replace(" ", "_")
+
+
+def require_customer_directory_access():
+    """Allow customer-directory readers through legacy or assigned RBAC access.
+
+    Older staff records store their role directly on ``users.role`` while newer
+    records can receive roles through ``user_roles``. The directory must support
+    both representations without granting access to unrelated staff accounts.
+    """
+
+    def dependency(user: User = Depends(current_user), db: Session = Depends(get_db)) -> User:
+        if normalized_role_code(user.role) in CUSTOMER_DIRECTORY_ROLES or has_permission(db, user, "customers.view"):
+            return user
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permission")
+
+    return dependency
+
+
 # These fallbacks keep older development staff rows usable until they are
 # assigned a row in user_roles. New staff accounts receive explicit roles and
 # permissions through the seeded RBAC tables.

@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from .config import get_settings
 from .accounting_controls import accounting_readiness, journal_integrity, trial_balance
 from .db import Base, SessionLocal, engine, get_db
-from .dependencies import current_session, current_user, has_permission, require_csrf, require_permissions, require_roles, user_permission_codes
+from .dependencies import current_session, current_user, has_permission, require_csrf, require_customer_directory_access, require_permissions, require_roles, user_permission_codes
 from .finance import build_schedule, ledger_accounts, money, post_balanced_entry, quote
 from .models import AccountingMapping, AccountingPeriod, AgentRemittance, AuditEvent, BankAccount, BankReference, BankStatementImport, BankStatementTransaction, CollectionAgentProfile, CollectionAssignment, CollateralReleaseRequest, ContactSubmission, CreditAssessment, CreditAssessmentCategory, CreditAssessmentPolicyConfig, CreditAssessmentReview, CreditAssessmentTemplate, CreditAssessmentTemplateAssignment, CustomerConsent, CustomerDocument, CustomerGuarantor, CustomerNextOfKin, CustomerProfile, Department, Disbursement, EmployerRemittance, EmploymentCategory, InterestAdjustment, JournalEntry, JournalLine, KycExternalVerification, KycInformationRequest, KycRequirement, KycRequirementVersion, KycReview, KycReviewCheck, KycReviewHistory, LedgerAccount, Loan, LoanApplication, LoanApplicationCorrection, LoanApplicationDraft, LoanApplicationStatusHistory, LoanInstallment, LoanOffer, LoanOfferAcceptedDocument, LoanOfferAcceptance, LoanOfferDocument, LoanProduct, LoanProductConfiguration, LoanProductVersion, LoanSettlement, Notification, OfferLetterTemplate, OfferLetterTemplateProduct, OfferLetterTemplateVersion, OnboardingProgress, OnboardingSubmission, PasswordResetToken, Permission, PropertyFundingAllocation, PropertyPayment, PropertyPurchase, RecoveryActivity, RecoveryCase, RecoveryPromise, ReferenceLocalGovernment, ReferenceState, RefundRequest, Repayment, RepaymentAllocation, RepaymentImport, RepaymentImportRow, RepaymentReconciliation, RepaymentSetting, ReconciliationMatch, Role, RolePermission, SessionRecord, SettlementDocument, SettlementPolicy, SettlementQuotation, SettlementRequest, StaffProfile, ThemeSetting, UnappliedCredit, User, UserRole
 from .privacy import encrypt_field, lookup_digest
@@ -1876,7 +1876,7 @@ def update_user_status(user_id: int, payload: UserStatusIn, auth=Depends(require
 
 
 @app.get("/api/v1/admin/customers", response_model=list[AdminCustomerDirectoryOut])
-def admin_customers(_: User = Depends(require_roles("super_admin", "administrator", "compliance_officer", "loan_officer", "credit_officer", "approving_officer", "management")), db: Session = Depends(get_db)):
+def admin_customers(_: User = Depends(require_customer_directory_access()), db: Session = Depends(get_db)):
     customers = list(db.scalars(select(User).where(User.role == "customer").order_by(User.created_at.desc())))
     return [
         {
@@ -2478,7 +2478,7 @@ def admin_customer_detail(db: Session, customer: User) -> dict:
 
 
 @app.get("/api/v1/admin/customers/{customer_id}", response_model=AdminCustomerDetailOut)
-def get_admin_customer(customer_id: int, auth_user: User = Depends(require_roles("super_admin", "administrator", "compliance_officer", "loan_officer", "credit_officer", "approving_officer", "management")), db: Session = Depends(get_db)):
+def get_admin_customer(customer_id: int, auth_user: User = Depends(require_customer_directory_access()), db: Session = Depends(get_db)):
     customer = db.get(User, customer_id)
     if not customer or customer.role != "customer":
         raise HTTPException(status_code=404, detail="Customer not found")

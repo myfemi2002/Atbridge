@@ -1,10 +1,11 @@
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from app.db import SessionLocal
 from app.main import app
-from app.models import User
+from app.models import Role, User, UserRole
 from app.security import hash_password
 
 
@@ -108,6 +109,26 @@ def test_admin_dashboard_returns_database_aggregates_without_demo_figures():
         assert float(payload["total_disbursements"]) >= 0
         assert float(payload["total_repayments"]) >= 0
         assert float(payload["principal_outstanding"]) >= 0
+
+
+def test_assigned_administrator_role_can_load_customer_directory():
+    suffix = uuid4().hex[:10]
+    email = f"assigned-admin-{suffix}@example.com"
+    password = "AssignedAdmin-Atbridge-2026!"
+    with SessionLocal() as db:
+        admin_role = db.scalar(select(Role).where(Role.code == "administrator"))
+        assert admin_role is not None
+        user = User(email=email, password_hash=hash_password(password), first_name="Assigned", last_name="Admin", role="staff")
+        db.add(user)
+        db.flush()
+        db.add(UserRole(user_id=user.id, role_id=admin_role.id))
+        db.commit()
+
+    with TestClient(app) as client:
+        assert client.post("/api/v1/auth/staff/login", json={"email": email, "password": password}).status_code == 200
+        customers = client.get("/api/v1/admin/customers")
+        assert customers.status_code == 200
+        assert isinstance(customers.json(), list)
 
 
 def test_admin_customer_management_detail_edit_status_and_archive_are_protected():
