@@ -55,6 +55,7 @@ This file is the durable project context for coding agents. It contains requirem
 | D11 | Password recovery delivery provider and any required stronger staff authentication | Client + security | Production login gate |
 
 ## Current implementation state
+- 2027-01-02: Communication scheduling is owned by the supervised `app.communication_worker` process, not the frontend; its database lease and heartbeat prevent duplicate rule evaluation and recover stale ownership after restart. Repayment reminders re-read authoritative installment/payment state before dispatch, and pending verification holds a reminder. Local email remains sandboxed; live provider credentials, domain verification, webhook validation and consent review are still required before production activation.
 - 2027-01-01: Added an incremental corporate website slice from the supplied Atbridge Technologies Limited profile. The public history router now supports `/about`, `/services`, `/how-it-works`, `/faq` and `/contact`; the home page uses the profile-backed vision, mission, values, services and responsible-lending copy; supplied logo/favicon assets are available under `frontend/public/brand`. Existing financial routes and contact persistence were preserved. Frontend lint/build passed; browser UAT, CMS/public-marketing flags and production approvals remain open.
 - 2026-12-11: Added additive Phase 3/4 workflow foundations: database-backed loan product configuration and lifecycle/version snapshots; customer application drafts, status history, correction requests, resubmission and in-app notifications; seeded departments/roles/permissions, staff profiles and protected management endpoints. Customer loans now use the active database product catalogue for save/resume/submit flows, and admin Loan Management can create and operate product lifecycle actions. Backend tests pass 11; frontend lint/build pass.
 - 2026-12-11: Added database-backed admin customer management actions and detail views. `GET /api/v1/admin/customers/{id}` aggregates onboarding, profile, documents, applications, loans, repayments, transactions, summary metrics and audit activity. Profile edits are permission-checked and audit logged; suspension revokes sessions; delete is reversible archive behavior that preserves financial history. Backend customer-management regression coverage now passes 9 tests; frontend lint/build pass.
@@ -165,3 +166,10 @@ Date / task ID / actual change / decision or assumption / evidence (test, commit
 - Reminder classification reads `LoanInstallment` schedule and paid fields and must never mutate financial records.
 - SMS/WhatsApp are intentionally not configured until approved providers and consent controls exist.
 - Local development uses the email sandbox; all seeded communication rules are disabled by default.
+
+## 2027-01-02 - Admin-assisted customer registration and identity capture
+
+- Admin customer creation uses `ADMIN_ASSISTED` provenance and a short-lived activation link. Do not reintroduce temporary plaintext password delivery.
+- Customer identity documents use camera capture sessions and `CUSTOMER_CAMERA`; supporting documents remain file-upload capable.
+- Admin identity routes determine `ADMIN_CAMERA`/`ADMIN_FILE_UPLOAD` server-side and enforce permissions and branch scope.
+- Migration `a3b4c5d6e7f8` is additive; run it on PostgreSQL before production use. Existing rows default to `LEGACY_UNKNOWN`.

@@ -732,3 +732,16 @@ Record factual project changes in reverse chronological order. This is a documen
 - Added Communication Management APIs/UI, customer channel preferences, repayment reminder scheduling, template versioning, delivery history and focused tests.
 - Added additive migration `c5d6e7f8a9b0_communication_management.py`.
 - Fixed the local registration reference-data failure by loading the current backend process; `/api/v1/reference/states`, `/employment-categories` and `/banks` now return 200.
+# 2027-01-02 - Admin-assisted customer onboarding and identity capture
+
+- Added additive migration `a3b4c5d6e7f8_admin_assisted_customer_capture.py` for customer provenance, activation token purpose, document side/source metadata and secure capture sessions.
+- Added admin-assisted customer creation with single-use activation links, incomplete-onboarding filtering and audit provenance.
+- Added backend-enforced customer camera-only identity capture while preserving supporting-document uploads.
+- Verification: Python compile, frontend production build and git whitespace checks passed; focused backend tests are being run after the migration/test adjustments.
+
+# 2027-01-02 - Automated communication worker and dashboard health
+
+- Added supervised communication-worker startup for development and deployment, with database lease, heartbeat, restart recovery and durable email-outbox processing.
+- Added automatic repayment, due-today, overdue, birthday and approved special-day rule evaluation with idempotency and authoritative pending-payment rechecks.
+- Reworked Communication Management to show real worker status, scheduler health, last check, next evaluation, failures, emergency pause and rule state; removed the normal manual worker action.
+- Verification: communication/email/welcome tests `14 passed`; disabled Property/Thrift guards `2 passed`; frontend lint/build passed; Alembic current `d6e7f8a9b0c1`; full backend run `48 passed, 1 skipped, 3 broad-regression failures`.

@@ -296,5 +296,13 @@ Task ID / date / status / dependency or blocker / changed files / actual test co
 - Added additive communication preferences, templates/version history, rules, scheduled messages, channel history and idempotent rule runs.
 - Added shared reminder classification from loan installments, customer preferences, in-app delivery and the existing transactional email outbox integration.
 - Added `/admin/communication`, `/customer/communication`, RBAC permissions and `communication-management` module registration.
-- Added a separate `python -m app.communication_worker` worker entry point; default reminder rules remain disabled and local email remains sandboxed.
+- Added a supervised `python -m app.communication_worker` service entry point; safe repayment rules are enabled for automatic in-app evaluation while live outbound email remains sandboxed until explicitly authorized.
 - Verified local reference-data endpoints after restarting a stale API process: states, employment categories and banks all return HTTP 200.
+# 2027-01-02 - Admin-assisted customer and identity capture
+
+- [x] Added `SELF_REGISTERED`, `ADMIN_ASSISTED` and `LEGACY_UNKNOWN` provenance with responsible administrator and branch metadata.
+- [x] Added secure, single-use customer activation links; administrators never receive or send plaintext customer passwords.
+- [x] Added incomplete-onboarding directory and admin create/incomplete screens.
+- [x] Added backend-enforced customer camera-only identity capture sessions and separate admin camera/file-upload endpoints with source, side, actor and version metadata.
+- [x] Preserved conventional uploads for non-identity supporting documents and kept private authenticated document serving.
+- [ ] Physical camera/device acceptance, provider-backed activation delivery and PostgreSQL migration execution remain environment-specific verification steps.

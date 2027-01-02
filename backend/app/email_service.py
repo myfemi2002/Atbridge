@@ -39,6 +39,7 @@ class EmailMessage:
     text: str
     event_key: str
     category: str = "transactional"
+    reply_to: str | None = None
 
 
 @dataclass(frozen=True)
@@ -111,7 +112,10 @@ class BrevoAdapter(ProviderAdapter):
         return bool(self.settings.brevo_api_key and self.settings.email_from_address)
 
     def send(self, message: EmailMessage, idempotency_key: str) -> ProviderResult:
-        data = self._request("POST", "https://api.brevo.com/v3/smtp/email", headers={"api-key": self.settings.brevo_api_key, "IdempotencyKey": idempotency_key}, json_body={"sender": {"name": self.settings.email_from_name, "email": self.settings.email_from_address}, "to": [{"email": message.to_email, **({"name": message.to_name} if message.to_name else {})}], "subject": message.subject, "htmlContent": message.html, "textContent": message.text})
+        payload = {"sender": {"name": self.settings.email_from_name, "email": self.settings.email_from_address}, "to": [{"email": message.to_email, **({"name": message.to_name} if message.to_name else {})}], "subject": message.subject, "htmlContent": message.html, "textContent": message.text}
+        if message.reply_to:
+            payload["replyTo"] = {"email": message.reply_to}
+        data = self._request("POST", "https://api.brevo.com/v3/smtp/email", headers={"api-key": self.settings.brevo_api_key, "IdempotencyKey": idempotency_key}, json_body=payload)
         return ProviderResult(str(data.get("messageId") or data.get("message_id") or "") or None)
 
 
@@ -123,7 +127,10 @@ class MailtrapAdapter(ProviderAdapter):
         return bool(self.settings.mailtrap_api_token and self.settings.email_from_address)
 
     def send(self, message: EmailMessage, idempotency_key: str) -> ProviderResult:
-        data = self._request("POST", "https://send.api.mailtrap.io/api/send", headers={"Authorization": f"Bearer {self.settings.mailtrap_api_token}", "Idempotency-Key": idempotency_key}, json_body={"from": {"email": self.settings.email_from_address, "name": self.settings.email_from_name}, "to": [{"email": message.to_email, **({"name": message.to_name} if message.to_name else {})}], "subject": message.subject, "html": message.html, "text": message.text})
+        payload = {"from": {"email": self.settings.email_from_address, "name": self.settings.email_from_name}, "to": [{"email": message.to_email, **({"name": message.to_name} if message.to_name else {})}], "subject": message.subject, "html": message.html, "text": message.text}
+        if message.reply_to:
+            payload["headers"] = {"Reply-To": message.reply_to}
+        data = self._request("POST", "https://send.api.mailtrap.io/api/send", headers={"Authorization": f"Bearer {self.settings.mailtrap_api_token}", "Idempotency-Key": idempotency_key}, json_body=payload)
         ids = data.get("message_ids") or data.get("messageIds") or []
         return ProviderResult(str(ids[0]) if isinstance(ids, list) and ids else str(data.get("id") or "") or None)
 
@@ -136,7 +143,10 @@ class MailjetAdapter(ProviderAdapter):
         return bool(self.settings.mailjet_api_key and self.settings.mailjet_api_secret and self.settings.email_from_address)
 
     def send(self, message: EmailMessage, idempotency_key: str) -> ProviderResult:
-        data = self._request("POST", "https://api.mailjet.com/v3.1/send", headers={"X-Atbridge-Idempotency-Key": idempotency_key}, auth=(self.settings.mailjet_api_key, self.settings.mailjet_api_secret), json_body={"Messages": [{"From": {"Email": self.settings.email_from_address, "Name": self.settings.email_from_name}, "To": [{"Email": message.to_email, **({"Name": message.to_name} if message.to_name else {})}], "Subject": message.subject, "HTMLPart": message.html, "TextPart": message.text}]})
+        item = {"From": {"Email": self.settings.email_from_address, "Name": self.settings.email_from_name}, "To": [{"Email": message.to_email, **({"Name": message.to_name} if message.to_name else {})}], "Subject": message.subject, "HTMLPart": message.html, "TextPart": message.text}
+        if message.reply_to:
+            item["ReplyTo"] = message.reply_to
+        data = self._request("POST", "https://api.mailjet.com/v3.1/send", headers={"X-Atbridge-Idempotency-Key": idempotency_key}, auth=(self.settings.mailjet_api_key, self.settings.mailjet_api_secret), json_body={"Messages": [item]})
         messages = data.get("Messages") or data.get("messages") or []
         first = messages[0] if isinstance(messages, list) and messages else {}
         return ProviderResult(str(first.get("To") or first.get("MessageID") or data.get("id") or "") or None)
@@ -150,7 +160,10 @@ class ResendAdapter(ProviderAdapter):
         return bool(self.settings.resend_api_key and self.settings.email_from_address)
 
     def send(self, message: EmailMessage, idempotency_key: str) -> ProviderResult:
-        data = self._request("POST", "https://api.resend.com/emails", headers={"Authorization": f"Bearer {self.settings.resend_api_key}", "Idempotency-Key": idempotency_key}, json_body={"from": _display_from(self.settings), "to": [message.to_email], "subject": message.subject, "html": message.html, "text": message.text})
+        payload = {"from": _display_from(self.settings), "to": [message.to_email], "subject": message.subject, "html": message.html, "text": message.text}
+        if message.reply_to:
+            payload["reply_to"] = [message.reply_to]
+        data = self._request("POST", "https://api.resend.com/emails", headers={"Authorization": f"Bearer {self.settings.resend_api_key}", "Idempotency-Key": idempotency_key}, json_body=payload)
         return ProviderResult(str(data.get("id") or "") or None)
 
 
@@ -162,7 +175,10 @@ class MailerooAdapter(ProviderAdapter):
         return bool(self.settings.maileroo_api_key and self.settings.email_from_address)
 
     def send(self, message: EmailMessage, idempotency_key: str) -> ProviderResult:
-        data = self._request("POST", "https://smtp.maileroo.com/api/v2/emails", headers={"Authorization": f"Bearer {self.settings.maileroo_api_key}", "Idempotency-Key": idempotency_key}, json_body={"from": _display_from(self.settings), "to": [message.to_email], "subject": message.subject, "html": message.html, "text": message.text})
+        payload = {"from": _display_from(self.settings), "to": [message.to_email], "subject": message.subject, "html": message.html, "text": message.text}
+        if message.reply_to:
+            payload["reply_to"] = message.reply_to
+        data = self._request("POST", "https://smtp.maileroo.com/api/v2/emails", headers={"Authorization": f"Bearer {self.settings.maileroo_api_key}", "Idempotency-Key": idempotency_key}, json_body=payload)
         return ProviderResult(str(data.get("id") or data.get("message_id") or "") or None)
 
 
@@ -174,7 +190,10 @@ class UnitpostAdapter(ProviderAdapter):
         return bool(self.settings.unitpost_api_key and self.settings.email_from_address)
 
     def send(self, message: EmailMessage, idempotency_key: str) -> ProviderResult:
-        data = self._request("POST", "https://www.unitpost.com/api/v1/email", headers={"Authorization": f"Bearer {self.settings.unitpost_api_key}", "Idempotency-Key": idempotency_key, "User-Agent": "atbridge-loan/1.0"}, json_body={"from": _display_from(self.settings), "to": message.to_email, "subject": message.subject, "html": message.html, "text": message.text})
+        payload = {"from": _display_from(self.settings), "to": message.to_email, "subject": message.subject, "html": message.html, "text": message.text}
+        if message.reply_to:
+            payload["reply_to"] = message.reply_to
+        data = self._request("POST", "https://www.unitpost.com/api/v1/email", headers={"Authorization": f"Bearer {self.settings.unitpost_api_key}", "Idempotency-Key": idempotency_key, "User-Agent": "atbridge-loan/1.0"}, json_body=payload)
         return ProviderResult(str(data.get("id") or data.get("message_id") or "") or None)
 
 
@@ -205,7 +224,10 @@ def queue_email(db: Session, message: EmailMessage, *, user_id: int | None = Non
     existing = db.scalar(select(EmailDelivery).where(EmailDelivery.idempotency_key == key))
     if existing:
         return existing
-    delivery = EmailDelivery(event_key=message.event_key, recipient_email=email, recipient_name=message.to_name, subject=message.subject, html_body=message.html, text_body=message.text, category=message.category, idempotency_key=key, metadata_json=json.dumps({"user_id": user_id} if user_id else {}))
+    metadata = {"user_id": user_id} if user_id else {}
+    if message.reply_to:
+        metadata["reply_to"] = message.reply_to
+    delivery = EmailDelivery(event_key=message.event_key, recipient_email=email, recipient_name=message.to_name, subject=message.subject, html_body=message.html, text_body=message.text, category=message.category, idempotency_key=key, metadata_json=json.dumps(metadata))
     db.add(delivery)
     return delivery
 
@@ -233,7 +255,11 @@ def process_delivery(db: Session, delivery: EmailDelivery, settings: Settings | 
         delivery.status = "failed"
         delivery.last_error = "No enabled email provider is available"
         return delivery
-    message = EmailMessage(delivery.recipient_email, delivery.recipient_name, delivery.subject, delivery.html_body, delivery.text_body, delivery.event_key, delivery.category)
+    try:
+        metadata = json.loads(delivery.metadata_json or "{}")
+    except (TypeError, json.JSONDecodeError):
+        metadata = {}
+    message = EmailMessage(delivery.recipient_email, delivery.recipient_name, delivery.subject, delivery.html_body, delivery.text_body, delivery.event_key, delivery.category, metadata.get("reply_to"))
     for config in configs:
         adapter = _adapter(config.provider_code, settings)
         config.last_checked_at = now

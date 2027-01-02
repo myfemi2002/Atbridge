@@ -4,9 +4,26 @@ const northflankApiUrl = isNorthflankPreview
   ? `${window.location.protocol}//${window.location.hostname.replace(/^web--(.+)-web-(.+\.code\.run)$/, 'api--$1-api-$2')}`
   : undefined;
 const isLocalApiUrl = !configuredApiUrl || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(configuredApiUrl);
+const localApiUrl = (() => {
+  if (typeof window === 'undefined' || !configuredApiUrl || !isLocalApiUrl) return configuredApiUrl;
+  const browserHost = window.location.hostname;
+  if (!['localhost', '127.0.0.1'].includes(browserHost)) return configuredApiUrl;
+
+  // Keep local frontend and API cookies on the same host. Browsing the app at
+  // localhost while calling 127.0.0.1 makes the login request succeed but
+  // prevents the Lax session cookie from being sent on the next API request.
+  try {
+    const configured = new URL(configuredApiUrl);
+    if (!['localhost', '127.0.0.1'].includes(configured.hostname)) return configuredApiUrl;
+    configured.hostname = browserHost;
+    return configured.origin;
+  } catch {
+    return configuredApiUrl;
+  }
+})();
 const API_URL = isNorthflankPreview && northflankApiUrl
   ? northflankApiUrl
-  : configuredApiUrl || (isLocalApiUrl ? northflankApiUrl : undefined) || 'http://localhost:8000';
+  : localApiUrl || (isLocalApiUrl ? northflankApiUrl : undefined) || 'http://localhost:8000';
 
 export interface ApiUser {
   id: number;
@@ -26,6 +43,10 @@ export interface ApiUser {
 
 export interface ApiProfile {
   customer_reference?: string | null;
+  branch?: string | null;
+  registration_source?: string | null;
+  created_by_admin_id?: number | null;
+  updated_by_admin_id?: number | null;
   other_names?: string | null;
   date_of_birth?: string | null;
   address?: string | null;
@@ -165,7 +186,7 @@ export interface ModuleAvailability {
   parent_module_id?: number | null;
 }
 
-export interface OnboardingDocument { id: number; document_type: string; original_name: string; mime_type: string; size_bytes: number; status: string; created_at: string; }
+export interface OnboardingDocument { id: number; document_type: string; document_side?: string; submission_source?: string; captured_by_id?: number | null; capture_timestamp?: string | null; original_name: string; mime_type: string; size_bytes: number; status: string; created_at: string; }
 export interface OnboardingStep { step: number; label: string; }
 export interface OnboardingProgress {
   current_step: number;
@@ -220,7 +241,7 @@ export interface KycReviewDetail extends KycQueueRow {
   information_requests?: Array<{ id: number; reason: string; status: string; response_note?: string | null; created_at: string; responded_at?: string | null }>;
   history?: Array<{ id: number; action: string; from_status?: string | null; to_status?: string | null; reason?: string | null; created_at: string; actor_id?: number | null }>;
   checks: Array<{ id: number; requirement_code: string; label: string; status: string; mandatory?: boolean; verification_method?: string; evidence_required?: boolean; requirement_version?: number; evidence_note?: string | null; reviewed_by_id?: number | null; reviewed_at?: string | null }>;
-  documents: Array<{ id: number; document_type: string; original_name: string; mime_type: string; size_bytes: number; status: string; version?: number; created_at: string; reviewed_by_id?: number | null; reviewed_at?: string | null; review_comment?: string | null; expires_at?: string | null }>;
+  documents: Array<{ id: number; document_type: string; document_side?: string; submission_source?: string; captured_by_id?: number | null; original_name: string; mime_type: string; size_bytes: number; status: string; version?: number; created_at: string; reviewed_by_id?: number | null; reviewed_at?: string | null; review_comment?: string | null; expires_at?: string | null }>;
 }
 export interface KycRequirement { id: number; code: string; name: string; description: string; category_code: string; requirement_type: string; mandatory: boolean; accepted_document_types: string[]; verification_method: string; status: string; version: number; applicable_product_ids?: number[]; evidence_requirements?: string[]; validity_days?: number | null; reverification_days?: number | null; effective_from?: string | null; effective_to?: string | null; published_by_id?: number | null; published_at?: string | null; created_at: string; updated_at: string; }
 export interface ReferenceOption { id?: number; code?: string; name: string; state_id?: number; }
@@ -764,7 +785,45 @@ export function uploadCustomerDocument(file: File, documentType: string) {
   const body = new FormData();
   body.append('document_type', documentType);
   body.append('file', file);
-  return request('/api/v1/customers/me/documents', { method: 'POST', body });
+  return request<OnboardingDocument>('/api/v1/customers/me/documents', { method: 'POST', body });
+}
+
+export function createCustomerIdentityCaptureSession(documentType: string, documentSide: 'single' | 'front' | 'back' | 'biodata' = 'front') {
+  const body = new FormData(); body.append('document_type', documentType); body.append('document_side', documentSide);
+  return request<{ session_token: string; expires_at: string }>('/api/v1/customer/identity/capture-session', { method: 'POST', body });
+}
+
+export function captureCustomerIdentityDocument(sessionToken: string, file: File) {
+  const body = new FormData(); body.append('session_token', sessionToken); body.append('file', file);
+  return request<OnboardingDocument>('/api/v1/customer/identity/capture', { method: 'POST', body });
+}
+
+export function createAdminIdentityCaptureSession(customerId: number, documentType: string, documentSide: 'single' | 'front' | 'back' | 'biodata' = 'single') {
+  const body = new FormData(); body.append('document_type', documentType); body.append('document_side', documentSide);
+  return request<{ session_token: string; expires_at: string }>(`/api/v1/admin/customers/${customerId}/identity/capture-session`, { method: 'POST', body });
+}
+
+export function captureAdminIdentityDocument(customerId: number, sessionToken: string, file: File) {
+  const body = new FormData(); body.append('session_token', sessionToken); body.append('file', file);
+  return request<OnboardingDocument>(`/api/v1/admin/customers/${customerId}/identity/capture`, { method: 'POST', body });
+}
+
+export function uploadAdminIdentityDocument(customerId: number, file: File, documentType: string, documentSide: 'single' | 'front' | 'back' | 'biodata' = 'single') {
+  const body = new FormData(); body.append('document_type', documentType); body.append('document_side', documentSide); body.append('file', file);
+  return request<OnboardingDocument>(`/api/v1/admin/customers/${customerId}/identity/upload`, { method: 'POST', body });
+}
+
+export function createAdminCustomer(payload: { first_name: string; last_name: string; email: string; phone: string; branch?: string; employment_category?: string; customer_authorization: boolean }) {
+  return request<ApiUser>('/api/v1/admin/customers', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function fetchIncompleteAdminCustomers(params: { q?: string; branch?: string } = {}) {
+  const query = new URLSearchParams(); if (params.q) query.set('q', params.q); if (params.branch) query.set('branch', params.branch);
+  return request<ApiUser[]>(`/api/v1/admin/customers/incomplete-onboarding${query.toString() ? `?${query}` : ''}`, { cache: 'no-store' });
+}
+
+export function saveAdminCustomerOnboardingDraft(customerId: number, step: number, data: Record<string, unknown>) {
+  return request<OnboardingState>(`/api/v1/admin/customers/${customerId}/onboarding/draft`, { method: 'PATCH', body: JSON.stringify({ step, data }) });
 }
 
 export function logoutCustomer() {
@@ -773,6 +832,10 @@ export function logoutCustomer() {
 
 export function requestPasswordReset(email: string) {
   return request<{ message: string }>('/api/v1/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
+}
+
+export function activateCustomerAccount(token: string, password: string) {
+  return request<void>('/api/v1/auth/reset-password', { method: 'POST', body: JSON.stringify({ token, password }) });
 }
 
 export function fetchPublicProducts() {
@@ -1562,13 +1625,36 @@ export interface CommunicationDashboard {
   total_obligations: number;
   upcoming: Array<Record<string, string | number>>;
   overdue: Array<Record<string, string | number>>;
+  categories: Record<string, number>;
+  automation: {
+    status: string;
+    automation_enabled: boolean;
+    emergency_paused: boolean;
+    scheduler_status: string;
+    worker_status: string;
+    last_heartbeat_at?: string | null;
+    last_successful_evaluation_at?: string | null;
+    last_job_processed_at?: string | null;
+    next_evaluation_at?: string | null;
+    pending_job_count: number;
+    failed_job_count: number;
+    messages_sent_today: number;
+    messages_delivered_today: number;
+    messages_suppressed_today: number;
+    business_timezone: string;
+    last_error?: string | null;
+    providers?: Array<{ code: string; name: string; configured: boolean; enabled: boolean; status: string; last_error?: string | null; last_success_at?: string | null }>;
+  };
 }
 
 export function fetchCommunicationDashboard() { return request<CommunicationDashboard>('/api/v1/admin/communication/dashboard', { cache: 'no-store' }); }
 export function fetchCommunicationRules() { return request<CommunicationRule[]>('/api/v1/admin/communication/rules', { cache: 'no-store' }); }
 export function updateCommunicationRule(id: number, payload: Partial<Pick<CommunicationRule, 'enabled' | 'days_offset' | 'repeat_interval_days' | 'send_time' | 'timezone' | 'channels' | 'live_outbound_enabled'>>) { return request<CommunicationRule>(`/api/v1/admin/communication/rules/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }); }
 export function fetchCommunicationHistory() { return request<Array<Record<string, unknown>>>('/api/v1/admin/communication/history', { cache: 'no-store' }); }
-export function runCommunicationWorker() { return request<{ processed: number; rules_created: number }>('/api/v1/admin/communication/worker/run-once', { method: 'POST' }); }
+export function updateCommunicationAutomation(payload: { automation_enabled?: boolean; emergency_paused?: boolean }) { return request<Record<string, unknown>>('/api/v1/admin/communication/automation', { method: 'PATCH', body: JSON.stringify(payload) }); }
+export function fetchCommunicationSpecialDays() { return request<Array<{ id: number; code: string; name: string; occasion_date: string; send_time: string; timezone: string; template_code: string; channels: string[]; recurrence: string; enabled: boolean }>>('/api/v1/admin/communication/special-days', { cache: 'no-store' }); }
+export function createCommunicationSpecialDay(payload: { code: string; name: string; occasion_date: string; send_time?: string; timezone?: string; template_code?: string; channels?: string[]; recurrence?: string; enabled?: boolean }) { return request('/api/v1/admin/communication/special-days', { method: 'POST', body: JSON.stringify(payload) }); }
+export function updateCommunicationSpecialDay(id: number, payload: { code: string; name: string; occasion_date: string; send_time?: string; timezone?: string; template_code?: string; channels?: string[]; recurrence?: string; enabled?: boolean }) { return request(`/api/v1/admin/communication/special-days/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }); }
 export function fetchCommunicationPreferences() { return request<Record<string, unknown>>('/api/v1/customer/communication/preferences', { cache: 'no-store' }); }
 export function updateCommunicationPreferences(payload: Record<string, unknown>) { return request<Record<string, unknown>>('/api/v1/customer/communication/preferences', { method: 'PATCH', body: JSON.stringify(payload) }); }
 

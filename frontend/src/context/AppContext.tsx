@@ -178,6 +178,7 @@ const ROUTE_PATHS: Record<AppRoute, string> = {
   welcome: '/welcome',
   login: '/login',
   adminLogin: '/auth-admin/login',
+  activate: '/activate',
   register: '/register',
   dashboard: '/dashboard',
   admin: '/admin',
@@ -214,6 +215,7 @@ const routeFromPath = (pathname: string): AppRoute => {
   if (path === '/contact') return 'contact';
   if (path === '/register' || path === '/onboarding' || path.startsWith('/customer/onboarding')) return 'register';
   if (path === '/login') return 'login';
+  if (path === '/activate') return 'activate';
   if (path === '/auth-admin/login' || path === '/secure-atbridge-admin') return 'adminLogin';
   if (path === '/welcome') return 'welcome';
   if (path === '/dashboard' || path.startsWith('/dashboard/') || path.startsWith('/customer/')) return 'dashboard';
@@ -294,6 +296,8 @@ const customerLoanPathFromPath = (pathname: string): { section: CustomerSection;
 };
 
 const adminSectionFromPath = (pathname: string): AdminSection => {
+  if (/^\/admin\/customers\/create\/?$/.test(pathname)) return 'customer-create';
+  if (/^\/admin\/customers\/incomplete-onboarding\/?$/.test(pathname)) return 'customer-incomplete';
   const creditConfiguration = pathname.match(/^\/admin\/credit-assessment\/(settings|categories|templates|scoring|risk|eligibility|advisory|verification|policies)\/?$/)?.[1];
   if (creditConfiguration) return `credit-assessment-${creditConfiguration}` as AdminSection;
   if (pathname.match(/^\/admin\/loan-products\/create\/?$/)) return 'loan-product-create';
@@ -487,6 +491,8 @@ const pathForRoute = (
   if (route === 'admin' && options?.adminSection === 'module-management') path = '/admin/settings/modules/module-management';
   if (route === 'admin' && options?.adminSection === 'email-providers') path = '/admin/settings/email-providers';
   if (route === 'admin' && options?.adminSection === 'communication') path = '/admin/communication';
+  if (route === 'admin' && options?.adminSection === 'customer-create') path = '/admin/customers/create';
+  if (route === 'admin' && options?.adminSection === 'customer-incomplete') path = '/admin/customers/incomplete-onboarding';
   const thriftPath: Partial<Record<AdminSection, string>> = {
     'thrift-dashboard': '/admin/thrift',
     'thrift-packages': '/admin/thrift/packages',
@@ -539,7 +545,7 @@ const pathForRoute = (
     const hasDedicatedCustomerPath = Boolean(CUSTOMER_SECTION_PATHS[options.customerSection]);
     if (options.customerSection !== 'kyc' && !loanSections.includes(options.customerSection) && !hasDedicatedCustomerPath) path = `${path}/${options.customerSection}`;
   }
-  const hasDedicatedAdminPath = route === 'admin' && (Boolean(options?.adminLoanProductId) || options?.adminSection === 'loan-product-create' || Boolean(options?.adminLoanApplicationId) || Boolean(options?.adminLoanId) || options?.adminSection === 'offer-letter-template-create' || Boolean(options?.adminOfferLetterTemplateId) || Boolean(options?.adminKycCustomerId) || options?.adminSection === 'kyc-settings' || options?.adminSection === 'kyc-reports' || options?.adminSection === 'accounting-settings' || options?.adminSection === 'administrators' || options?.adminSection === 'administrator-create' || options?.adminSection === 'roles-permissions' || options?.adminSection === 'module-management' || options?.adminSection === 'email-providers' || options?.adminSection === 'communication' || Boolean(options?.adminSection && thriftPath[options.adminSection]) || Boolean(options?.adminSection && propertyPath[options.adminSection]));
+  const hasDedicatedAdminPath = route === 'admin' && (options?.adminSection === 'customer-create' || options?.adminSection === 'customer-incomplete' || Boolean(options?.adminLoanProductId) || options?.adminSection === 'loan-product-create' || Boolean(options?.adminLoanApplicationId) || Boolean(options?.adminLoanId) || options?.adminSection === 'offer-letter-template-create' || Boolean(options?.adminOfferLetterTemplateId) || Boolean(options?.adminKycCustomerId) || options?.adminSection === 'kyc-settings' || options?.adminSection === 'kyc-reports' || options?.adminSection === 'accounting-settings' || options?.adminSection === 'administrators' || options?.adminSection === 'administrator-create' || options?.adminSection === 'roles-permissions' || options?.adminSection === 'module-management' || options?.adminSection === 'email-providers' || options?.adminSection === 'communication' || Boolean(options?.adminSection && thriftPath[options.adminSection]) || Boolean(options?.adminSection && propertyPath[options.adminSection]));
   if (route === 'admin' && options?.adminSection && options.adminSection !== 'dashboard' && !hasDedicatedAdminPath && !creditConfigPath[options.adminSection] && !collectionPath[options.adminSection]) {
     path = `${path}/${options.adminSection}`;
   }

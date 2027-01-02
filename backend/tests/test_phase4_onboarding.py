@@ -36,7 +36,14 @@ def test_customer_can_save_resume_and_submit_complete_onboarding():
         assert financial.status_code == 200
         identity = client.patch("/api/v1/customer/onboarding/identity", headers=headers, json={"nin": str(uuid4().int)[-11:], "identity_type": "National ID", "identity_number": "A-12345"})
         assert identity.status_code == 200
-        for document_type in ("government_id", "proof_of_address", "staff_id", "payslip"):
+        capture_session = client.post("/api/v1/customer/identity/capture-session", headers=headers, data={"document_type": "government_id", "document_side": "front"})
+        assert capture_session.status_code == 200
+        captured = client.post("/api/v1/customer/identity/capture", headers=headers, data={"session_token": capture_session.json()["session_token"]}, files={"file": ("government-id.jpg", b"\xff\xd8\xff synthetic", "image/jpeg")})
+        assert captured.status_code == 201
+        assert captured.json()["submission_source"] == "CUSTOMER_CAMERA"
+        rejected_identity_upload = client.post("/api/v1/customers/me/documents", headers=headers, data={"document_type": "government_id"}, files={"file": ("government-id.pdf", b"%PDF-1.4 synthetic", "application/pdf")})
+        assert rejected_identity_upload.status_code == 403
+        for document_type in ("proof_of_address", "staff_id", "payslip"):
             uploaded = client.post("/api/v1/customers/me/documents", headers=headers, data={"document_type": document_type}, files={"file": (f"{document_type}.pdf", b"%PDF-1.4 synthetic", "application/pdf")})
             assert uploaded.status_code == 201
         kin = client.post("/api/v1/customer/onboarding/next-of-kin", headers=headers, json={"full_name": "Grace Phase", "relationship": "Sibling", "phone": "08000000009", "address": "13 Synthetic Street"})

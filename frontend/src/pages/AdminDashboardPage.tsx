@@ -24,6 +24,7 @@ import { AdminSettledLoansPage } from './AdminSettledLoansPage';
 import { AdminStaffManagementPage } from './AdminStaffManagementPage';
 import { AdminAdministrationPage } from './AdminAdministrationPage';
 import { AdminKycPage, AdminKycQueueState, DEFAULT_ADMIN_KYC_QUEUE_STATE } from './AdminKycPage';
+import { AdminCustomerAssistancePage } from './AdminCustomerAssistancePage';
 import { AdminAccountingPage } from './AdminAccountingPage';
 import { AdminModuleManagementPage } from './AdminModuleManagementPage';
 import { AdminEmailProvidersPage } from './AdminEmailProvidersPage';
@@ -394,6 +395,8 @@ export const AdminDashboardPage: React.FC = () => {
     staffUser && (hasFullAdminAccess || (permissionsReady && canAccess(staffUser, permission)))
   );
   const requiredPermissions: Partial<Record<AdminSection, string[]>> = {
+    'customer-create': ['customers.create'],
+    'customer-incomplete': ['customers.view'],
     'loan-products': ['loan_products.view'],
     'loan-product-create': ['loan_products.create'],
     'loan-product-detail': ['loan_products.view'],
@@ -780,6 +783,8 @@ export const AdminDashboardPage: React.FC = () => {
     kyc: 'KYC Management',
     'kyc-settings': 'KYC Configuration',
     'kyc-reports': 'KYC Reports',
+    'customer-create': 'Create Customer',
+    'customer-incomplete': 'Incomplete Onboarding',
     transactions: 'Transactions Ledger',
     teller: 'Teller Operations',
     'savings-thrift': 'Savings',
@@ -904,6 +909,8 @@ export const AdminDashboardPage: React.FC = () => {
             <span>All Customers</span>
           </span>
         </button>
+        {can('customers.create') && <button type="button" onClick={() => { setAdminSection('customer-create'); setMobileMenuOpen(false); }} className={navClass('customer-create')}><span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">person_add</span><span>Create Customer</span></span></button>}
+        {can('customers.view') && <button type="button" onClick={() => { setAdminSection('customer-incomplete'); setMobileMenuOpen(false); }} className={navClass('customer-incomplete')}><span className="flex items-center gap-2.5"><span className="material-symbols-outlined text-[18px]" aria-hidden="true">pending_actions</span><span>Incomplete Onboarding</span></span></button>}
         <button
           type="button"
           onClick={() => {
@@ -1348,6 +1355,8 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
           ) : (
           <div className={`p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-lg w-full mx-auto ${adminSection === 'loans' ? 'max-w-none' : 'max-w-7xl'}`}>
+          {adminSection === 'customer-create' && <AdminCustomerAssistancePage mode="create" />}
+          {adminSection === 'customer-incomplete' && <AdminCustomerAssistancePage mode="incomplete" />}
           {adminSection === 'dashboard' && (
             <>
               {/* Welcome & Report Controls */}

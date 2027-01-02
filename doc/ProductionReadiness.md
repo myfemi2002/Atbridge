@@ -1,5 +1,57 @@
 # Production Readiness Report
 
+## 2027-01-02 communication automation update
+
+The communication management flow now runs through a supervised database-backed
+worker. `scripts/start-all.ps1` starts the worker for local development and
+`backend/start.sh` starts it beside FastAPI for the existing single-container
+deployment shape. A separate managed process may use
+`python -m app.communication_worker --interval 30`.
+
+- Communication and email tests: **13 passed**.
+- Other backend regression chunks: **39 passed, 1 PostgreSQL-only test skipped**.
+- Combined backend evidence: **52 passed, 1 skipped**, with the existing
+  Starlette/httpx deprecation warning.
+- Frontend TypeScript validation: passed.
+- Frontend production build: passed using Vite's `runner` config loader because
+  the default config bundler was blocked by a local `.vite-temp` file lock; the
+  existing large JavaScript chunk warning remains.
+- `alembic upgrade head`: passed at `d6e7f8a9b0c1`.
+- `alembic check`: still reports the pre-existing broad metadata drift in the
+  SQLite smoke database; the new automation tables themselves are migrated.
+
+Live provider delivery was not claimed. The local worker verification used a
+process-local `EMAIL_LOCAL_SANDBOX=true` override because the ignored local
+`.env` contains a non-empty provider setting and has sandbox disabled. No
+provider credential was printed, changed or used for a live send.
+
+## 2027-01-02 communication automation update
+
+Communication Management now has a supervised background worker, a
+database-backed lease/heartbeat, restart recovery, durable rule evaluation and
+transactional email-outbox processing. The admin page reports persisted worker
+health and supports an emergency pause; it no longer depends on a manual
+"Run worker once" action. Local outbound email remains sandboxed and no live
+provider has been activated.
+
+Evidence for this slice:
+
+- Communication, email delivery and welcome-email tests: **14 passed**.
+- Disabled Property and Thrift module guard tests: **2 passed**.
+- Admin-assisted customer capture regression: **1 passed**.
+- Frontend TypeScript validation: **passed**.
+- Frontend production build: **passed** with the existing Vite large-chunk warning.
+- Alembic upgrade/current: **passed**, current head `d6e7f8a9b0c1`.
+- Git whitespace check: **passed**; only existing pytest-cache permission warnings were emitted.
+
+The full backend run produced **48 passed, 1 skipped and 3 failures**. The
+failures were in the existing broad lending/admin regression run (one
+interest-adjustment lifecycle assertion and two state-sensitive module/setup
+assertions); the communication-focused and disabled Property/Thrift checks
+listed above pass independently. PostgreSQL concurrency, live provider sends,
+webhook signatures and browser acceptance remain unverified in this local
+environment.
+
 ## 2027-01-01 stabilization update
 
 The final dark-mode acceptance pass is complete without another visual redesign. The Atbridge Midnight palette, approved light mode, official logo handling, theme persistence and financial workflows remain intact.

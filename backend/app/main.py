@@ -33,7 +33,7 @@ from .schemas import AdminCustomerDetailOut, AdminCustomerDirectoryOut, AdminCus
 from .schemas import ApplicationInterestAdjustmentIn, CreditAssessmentAssignmentIn, CreditAssessmentCategoryIn, CreditAssessmentPolicyConfigIn, CreditAssessmentReviewIn, CreditAssessmentRunIn, CreditAssessmentTemplateIn, RecoveryActivityIn, RecoveryPromiseIn, RepaymentAllocationOut, RepaymentDashboardOut, RepaymentDashboardRowOut, RepaymentDetailOut, RepaymentLoanSearchOut, RepaymentRecordIn, RepaymentReversalIn, RepaymentVerificationIn, SettlementRequestIn, SettlementRequestOut, SettlementSummaryOut
 from .security import hash_password, new_reset_token, new_session_values, token_digest, verify_password
 from .credit_assessment import assessment_payload, render_credit_assessment_pdf, run_credit_assessment, seed_credit_reference_data
-from .models import Module, ModuleDependency, ModuleHistory
+from .models import IdentityCaptureSession, Module, ModuleDependency, ModuleHistory
 from .module_management import availability, ensure_module_enabled, module_snapshot, operational_for_portal, seed_modules, update_module
 from .thrift import router as thrift_router
 from .property import router as property_router
@@ -41,6 +41,7 @@ from .communication import router as communication_router
 from .communication_service import ensure_communication_defaults
 from .schemas import EmailProviderOut, EmailProvidersOut, EmailProvidersUpdateIn, EmailTestIn, EmailTestOut, ModuleAvailabilityOut, ModuleBulkUpdateIn, ModuleHistoryOut, ModuleOut, ModuleUpdateIn
 from .email_service import PROVIDER_DEFINITIONS, EmailMessage, apply_webhook, ensure_email_provider_rows, provider_status, queue_email, send_test_email, verify_webhook_signature
+from .email_templates import registration_welcome_email
 
 settings = get_settings()
 failed_logins: dict[str, tuple[int, datetime]] = {}
@@ -101,6 +102,12 @@ PERMISSION_SEED = (
     ("customers.create", "Create customers", "customers"),
     ("customers.edit", "Edit customers", "customers"),
     ("customers.documents.review", "Review customer documents", "customers"),
+    ("customers.onboarding.manage", "Manage customer onboarding", "customers"),
+    ("customers.documents.capture", "Capture customer identity documents", "customers"),
+    ("customers.documents.upload", "Upload customer identity documents", "customers"),
+    ("customers.documents.view", "View customer documents", "customers"),
+    ("customers.documents.replace", "Replace customer documents", "customers"),
+    ("customers.activation.resend", "Resend customer activation links", "customers"),
     ("customers.verification.review", "Review customer verification", "customers"),
     ("kyc.dashboard.view", "View KYC dashboard", "kyc"),
     ("kyc.queue.view", "View KYC verification queue", "kyc"),
@@ -620,13 +627,32 @@ def ensure_thrift_schema() -> None:
 
 
 def ensure_customer_document_schema() -> None:
-    """Add the database-backed document content column to older dev databases."""
-    if "customer_documents" not in inspect(engine).get_table_names():
-        return
-    columns = {column["name"] for column in inspect(engine).get_columns("customer_documents")}
-    if "content" not in columns:
-        with engine.begin() as connection:
-            connection.execute(text("ALTER TABLE customer_documents ADD COLUMN content BLOB"))
+    """Bring older local smoke databases forward without rewriting records."""
+    tables = set(inspect(engine).get_table_names())
+    additions = {
+        "customer_documents": {
+            "content": "BLOB",
+            "document_side": "VARCHAR(12) NOT NULL DEFAULT 'single'",
+            "submission_source": "VARCHAR(30) NOT NULL DEFAULT 'LEGACY_UNKNOWN'",
+            "capture_session_id": "VARCHAR(64)",
+            "captured_by_id": "INTEGER",
+            "capture_timestamp": "TIMESTAMP",
+        },
+        "customer_profiles": {
+            "registration_source": "VARCHAR(30) NOT NULL DEFAULT 'LEGACY_UNKNOWN'",
+            "created_by_admin_id": "INTEGER",
+            "updated_by_admin_id": "INTEGER",
+        },
+        "password_reset_tokens": {"purpose": "VARCHAR(30) NOT NULL DEFAULT 'password_reset'"},
+    }
+    with engine.begin() as connection:
+        for table, columns_to_add in additions.items():
+            if table not in tables:
+                continue
+            existing = {column["name"] for column in inspect(engine).get_columns(table)}
+            for name, sql_type in columns_to_add.items():
+                if name not in existing:
+                    connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}"))
 
 
 @asynccontextmanager
@@ -661,7 +687,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=settings.origins, allow_credentials=True, allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"], allow_headers=["Content-Type", "X-CSRF-Token"], expose_headers=["X-CSRF-Token"])
+app.add_middleware(CORSMiddleware, allow_origins=settings.origins, allow_credentials=True, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"], allow_headers=["Authorization", "Content-Type", "X-CSRF-Token"], expose_headers=["X-CSRF-Token"])
 app.include_router(thrift_router)
 app.include_router(property_router)
 app.include_router(communication_router)
@@ -772,11 +798,11 @@ def user_payload(db: Session, user: User) -> dict:
     return payload
 
 
-def _queue_user_email(db: Session, user: User | None, event_key: str, subject: str, message: str, *, html_message: str | None = None) -> None:
+def _queue_user_email(db: Session, user: User | None, event_key: str, subject: str, message: str, *, html_message: str | None = None, reply_to: str | None = None) -> None:
     if not user or not user.email:
         return
     safe_message = escape(message)
-    queue_email(db, EmailMessage(to_email=user.email, to_name=f"{user.first_name} {user.last_name}".strip(), subject=subject, html=html_message or f"<p>{safe_message}</p>", text=message, event_key=event_key))
+    queue_email(db, EmailMessage(to_email=user.email, to_name=f"{user.first_name} {user.last_name}".strip(), subject=subject, html=html_message or f"<p>{safe_message}</p>", text=message, event_key=event_key, reply_to=reply_to))
 
 
 def _queue_repayment_receipt(db: Session, repayment: Repayment) -> None:
@@ -896,6 +922,7 @@ def register(payload: RegisterIn, response: Response, db: Session = Depends(get_
     db.flush()
     user.profile = CustomerProfile(
         customer_reference=new_customer_reference(db),
+        registration_source="SELF_REGISTERED",
         terms_version=payload.terms_version,
         privacy_version=payload.privacy_version,
         terms_accepted_at=now,
@@ -904,7 +931,8 @@ def register(payload: RegisterIn, response: Response, db: Session = Depends(get_
     db.add(CustomerConsent(customer_id=user.id, consent_type="terms", version=payload.terms_version, accepted_at=now))
     db.add(CustomerConsent(customer_id=user.id, consent_type="privacy", version=payload.privacy_version, accepted_at=now))
     db.add(OnboardingProgress(customer_id=user.id, current_step=2, completion_percent=14, status="draft"))
-    _queue_user_email(db, user, f"account-created:{user.id}", "Welcome to Atbridge Loan", f"Your Atbridge Loan account has been created. Sign in to complete your onboarding.")
+    welcome_subject, welcome_html, welcome_text = registration_welcome_email(settings, user.first_name)
+    _queue_user_email(db, user, f"account-created:{user.id}", welcome_subject, welcome_text, html_message=welcome_html, reply_to=settings.email_reply_to.strip() or None)
     audit(db, user.id, "customer.registered", "user", str(user.id))
     db.commit()
     db.refresh(user)
@@ -970,7 +998,7 @@ def forgot_password(payload: ForgotPasswordIn, request: Request, db: Session = D
     user = db.scalar(select(User).where(User.email == payload.email.lower(), User.is_active.is_(True)))
     if user:
         token, expires = new_reset_token()
-        db.add(PasswordResetToken(user_id=user.id, token_hash=token_digest(token), expires_at=expires))
+        db.add(PasswordResetToken(user_id=user.id, token_hash=token_digest(token), expires_at=expires, purpose="password_reset"))
         reset_url = f"{settings.email_public_base_url.rstrip('/')}/reset-password?token={token}"
         _queue_user_email(db, user, f"password-reset:{token_digest(token)}", "Reset your Atbridge Loan password", f"Use this link to reset your password: {reset_url}. It expires soon.", html_message=f"<p>Use the link below to reset your Atbridge Loan password.</p><p><a href=\"{escape(reset_url)}\">Reset password</a></p><p>This link expires soon.</p>")
         audit(db, user.id, "auth.password_reset_requested", "user", str(user.id))
@@ -988,10 +1016,12 @@ def reset_password(payload: ResetPasswordIn, db: Session = Depends(get_db)):
     if not user or not user.is_active:
         raise HTTPException(status_code=400, detail="Reset link is invalid or expired")
     user.password_hash = hash_password(payload.password)
+    if record.purpose == "activation":
+        user.must_change_password = False
     record.used_at = datetime.now(timezone.utc)
     for session in db.scalars(select(SessionRecord).where(SessionRecord.user_id == user.id, SessionRecord.revoked_at.is_(None))):
         session.revoked_at = datetime.now(timezone.utc)
-    audit(db, user.id, "auth.password_reset_completed", "user", str(user.id))
+    audit(db, user.id, "auth.activation_completed" if record.purpose == "activation" else "auth.password_reset_completed", "user", str(user.id))
     db.commit()
 
 
@@ -1477,17 +1507,12 @@ def customer_documents(user: User = Depends(current_user), db: Session = Depends
     return list(db.scalars(select(CustomerDocument).where(CustomerDocument.customer_id == user.id).order_by(CustomerDocument.created_at.desc())))
 
 
-@app.post("/api/v1/customers/me/documents", response_model=CustomerDocumentOut, status_code=201)
-def upload_customer_document(
-    document_type: str = Form(..., min_length=2, max_length=60),
-    file: UploadFile = File(...),
-    auth=Depends(require_csrf),
-    db: Session = Depends(get_db),
-):
-    _, user = auth
-    if user.role != "customer":
-        raise HTTPException(status_code=403, detail="Customer account required")
-    allowed_types = {"image/jpeg", "image/png", "application/pdf"}
+IDENTITY_DOCUMENT_TYPES = {"government_id", "identity_document", "national_id", "passport", "drivers_license", "driver_licence", "pvc"}
+IDENTITY_DOCUMENT_SIDES = {"single", "front", "back", "biodata"}
+
+
+def _validate_document_upload(file: UploadFile, *, camera_only: bool = False) -> tuple[str, bytes]:
+    allowed_types = {"image/jpeg", "image/png"} if camera_only else {"image/jpeg", "image/png", "application/pdf"}
     if file.content_type not in allowed_types:
         raise HTTPException(status_code=415, detail="Only PDF, JPEG, and PNG documents are accepted")
     safe_name = Path(file.filename or "document").name
@@ -1499,18 +1524,132 @@ def upload_customer_document(
     signature_valid = (file.content_type == "application/pdf" and content.startswith(b"%PDF")) or (file.content_type == "image/jpeg" and content.startswith(b"\xff\xd8\xff")) or (file.content_type == "image/png" and content.startswith(b"\x89PNG\r\n\x1a\n"))
     if not signature_valid:
         raise HTTPException(status_code=415, detail="The file content does not match an accepted document type")
+    return safe_name, content
+
+
+def _store_customer_document(db: Session, *, customer: User, actor: User, document_type: str, document_side: str, file: UploadFile, source: str, capture_session_id: str | None = None, camera_only: bool = False) -> CustomerDocument:
+    normalized_type = document_type.strip().lower()
+    normalized_side = document_side.strip().lower()
+    if normalized_side not in IDENTITY_DOCUMENT_SIDES:
+        raise HTTPException(status_code=422, detail="Invalid document side")
+    safe_name, content = _validate_document_upload(file, camera_only=camera_only)
     storage_name = f"{secrets.token_urlsafe(24)}{Path(safe_name).suffix.lower()}"
     storage_dir = Path(settings.document_storage_path).resolve()
     storage_dir.mkdir(parents=True, exist_ok=True)
     (storage_dir / storage_name).write_bytes(content)
-    normalized_type = document_type.strip()
-    previous = db.scalar(select(CustomerDocument).where(CustomerDocument.customer_id == user.id, CustomerDocument.document_type == normalized_type).order_by(CustomerDocument.version.desc(), CustomerDocument.id.desc()))
-    document = CustomerDocument(customer_id=user.id, document_type=normalized_type, original_name=safe_name, storage_name=storage_name, content=content, mime_type=file.content_type or "application/octet-stream", size_bytes=len(content), uploaded_by_id=user.id, version=(previous.version + 1 if previous else 1), supersedes_document_id=previous.id if previous else None)
+    previous = db.scalar(select(CustomerDocument).where(CustomerDocument.customer_id == customer.id, CustomerDocument.document_type == normalized_type, CustomerDocument.document_side == normalized_side).order_by(CustomerDocument.version.desc(), CustomerDocument.id.desc()))
+    document = CustomerDocument(customer_id=customer.id, document_type=normalized_type, document_side=normalized_side, submission_source=source, capture_session_id=capture_session_id, captured_by_id=actor.id, capture_timestamp=datetime.now(timezone.utc), original_name=safe_name, storage_name=storage_name, content=content, mime_type=file.content_type or "application/octet-stream", size_bytes=len(content), uploaded_by_id=actor.id, version=(previous.version + 1 if previous else 1), supersedes_document_id=previous.id if previous else None)
     db.add(document)
     db.flush()
     if previous and previous.status in {"pending", "rejected", "replacement_requested"}:
         previous.status = "superseded"
-    audit(db, user.id, "customer.document_uploaded", "customer_document", str(document.id), f"type={document.document_type}")
+    audit(db, actor.id, "customer.document_captured" if source.endswith("CAMERA") else "customer.document_uploaded", "customer_document", str(document.id), f"type={normalized_type}; side={normalized_side}; source={source}")
+    return document
+
+
+def _capture_session(db: Session, *, actor: User, customer: User, document_type: str, document_side: str, source: str) -> dict:
+    if document_type.strip().lower() not in IDENTITY_DOCUMENT_TYPES:
+        raise HTTPException(status_code=422, detail="Camera capture is available only for identity documents")
+    side = document_side.strip().lower()
+    if side not in IDENTITY_DOCUMENT_SIDES:
+        raise HTTPException(status_code=422, detail="Invalid document side")
+    raw_token = secrets.token_urlsafe(48)
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=10)
+    db.add(IdentityCaptureSession(token_hash=token_digest(raw_token), actor_id=actor.id, customer_id=customer.id, document_type=document_type.strip().lower(), document_side=side, source=source, expires_at=expires_at))
+    db.flush()
+    return {"session_token": raw_token, "expires_at": expires_at, "document_type": document_type.strip().lower(), "document_side": side, "source": source}
+
+
+def _complete_capture(db: Session, *, actor: User, token: str, file: UploadFile) -> CustomerDocument:
+    session = db.scalar(select(IdentityCaptureSession).where(IdentityCaptureSession.token_hash == token_digest(token)))
+    expiry = session.expires_at.replace(tzinfo=timezone.utc) if session and session.expires_at.tzinfo is None else (session.expires_at if session else None)
+    if not session or session.completed_at or not expiry or expiry <= datetime.now(timezone.utc) or session.actor_id != actor.id:
+        raise HTTPException(status_code=400, detail="Capture session is invalid, expired, or already used")
+    customer = db.get(User, session.customer_id)
+    if not customer or customer.role != "customer":
+        raise HTTPException(status_code=404, detail="Customer not found")
+    document = _store_customer_document(db, customer=customer, actor=actor, document_type=session.document_type, document_side=session.document_side, file=file, source=session.source, capture_session_id=session.token_hash, camera_only=True)
+    session.completed_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(document)
+    return document
+
+
+@app.post("/api/v1/customers/me/documents", response_model=CustomerDocumentOut, status_code=201)
+def upload_customer_document(
+    document_type: str = Form(..., min_length=2, max_length=60),
+    file: UploadFile = File(...),
+    auth=Depends(require_csrf),
+    db: Session = Depends(get_db),
+):
+    _, user = auth
+    if user.role != "customer":
+        raise HTTPException(status_code=403, detail="Customer account required")
+    normalized_type = document_type.strip()
+    if normalized_type.lower() in IDENTITY_DOCUMENT_TYPES:
+        raise HTTPException(status_code=403, detail="Identity documents must be captured with the live camera")
+    document = _store_customer_document(db, customer=user, actor=user, document_type=normalized_type, document_side="single", file=file, source="CUSTOMER_FILE_UPLOAD")
+    db.commit()
+    db.refresh(document)
+    return document
+
+
+@app.post("/api/v1/customer/identity/capture-session")
+def create_customer_identity_capture_session(document_type: str = Form(...), document_side: str = Form("single"), auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, user = auth
+    if user.role != "customer":
+        raise HTTPException(status_code=403, detail="Customer account required")
+    result = _capture_session(db, actor=user, customer=user, document_type=document_type, document_side=document_side, source="CUSTOMER_CAMERA")
+    db.commit()
+    return result
+
+
+@app.post("/api/v1/customer/identity/capture", response_model=CustomerDocumentOut, status_code=201)
+def capture_customer_identity_document(session_token: str = Form(...), file: UploadFile = File(...), auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, user = auth
+    if user.role != "customer":
+        raise HTTPException(status_code=403, detail="Customer account required")
+    return _complete_capture(db, actor=user, token=session_token, file=file)
+
+
+@app.post("/api/v1/admin/customers/{customer_id}/identity/capture-session")
+def create_admin_identity_capture_session(customer_id: int, document_type: str = Form(...), document_side: str = Form("single"), auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, actor = auth
+    if not (has_permission(db, actor, "customers.documents.capture") or actor.role == "super_admin"):
+        raise HTTPException(status_code=403, detail="Insufficient permission to capture identity documents")
+    customer = db.get(User, customer_id)
+    if not customer or customer.role != "customer":
+        raise HTTPException(status_code=404, detail="Customer not found")
+    _ensure_kyc_scope(actor, customer, db)
+    result = _capture_session(db, actor=actor, customer=customer, document_type=document_type, document_side=document_side, source="ADMIN_CAMERA")
+    db.commit()
+    return result
+
+
+@app.post("/api/v1/admin/customers/{customer_id}/identity/capture", response_model=CustomerDocumentOut, status_code=201)
+def capture_admin_identity_document(customer_id: int, session_token: str = Form(...), file: UploadFile = File(...), auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, actor = auth
+    if not (has_permission(db, actor, "customers.documents.capture") or actor.role == "super_admin"):
+        raise HTTPException(status_code=403, detail="Insufficient permission to capture identity documents")
+    customer = db.get(User, customer_id)
+    if not customer or customer.role != "customer":
+        raise HTTPException(status_code=404, detail="Customer not found")
+    _ensure_kyc_scope(actor, customer, db)
+    return _complete_capture(db, actor=actor, token=session_token, file=file)
+
+
+@app.post("/api/v1/admin/customers/{customer_id}/identity/upload", response_model=CustomerDocumentOut, status_code=201)
+def upload_admin_identity_document(customer_id: int, document_type: str = Form(...), document_side: str = Form("single"), file: UploadFile = File(...), auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, actor = auth
+    if not (has_permission(db, actor, "customers.documents.upload") or actor.role == "super_admin"):
+        raise HTTPException(status_code=403, detail="Insufficient permission to upload identity documents")
+    customer = db.get(User, customer_id)
+    if not customer or customer.role != "customer":
+        raise HTTPException(status_code=404, detail="Customer not found")
+    _ensure_kyc_scope(actor, customer, db)
+    if document_type.strip().lower() not in IDENTITY_DOCUMENT_TYPES:
+        raise HTTPException(status_code=422, detail="This endpoint is for identity documents only")
+    document = _store_customer_document(db, customer=customer, actor=actor, document_type=document_type, document_side=document_side, file=file, source="ADMIN_FILE_UPLOAD")
     db.commit()
     db.refresh(document)
     return document
@@ -2009,6 +2148,22 @@ def admin_customers(_: User = Depends(require_customer_directory_access()), db: 
     ]
 
 
+@app.get("/api/v1/admin/customers/incomplete-onboarding", response_model=list[AdminCustomerDirectoryOut])
+def incomplete_admin_customers(q: str = "", branch: str = "", skip: int = 0, limit: int = 50, actor: User = Depends(require_customer_directory_access()), db: Session = Depends(get_db)):
+    query = select(User).where(User.role == "customer").order_by(User.created_at.desc())
+    customers = list(db.scalars(query))
+    staff_branch = _kyc_staff_branch(db, actor)
+    if staff_branch and actor.role not in {"super_admin", "administrator"}:
+        customers = [item for item in customers if item.profile and item.profile.branch == staff_branch]
+    if branch:
+        customers = [item for item in customers if item.profile and (item.profile.branch or "").casefold() == branch.casefold()]
+    if q.strip():
+        needle = q.strip().casefold()
+        customers = [item for item in customers if needle in f"{item.first_name} {item.last_name} {item.email} {(item.profile.customer_reference if item.profile else '')}".casefold()]
+    customers = [item for item in customers if not onboarding_status_payload(db, item)["onboarding_submitted"]]
+    return [{**MeOut.model_validate(item).model_dump(), "onboarding": onboarding_status_payload(db, item)} for item in customers[skip:skip + min(limit, 100)]]
+
+
 DEFAULT_KYC_CHECKS = (
     ("identity_information", "Identity information", "Customer identity information reviewed"),
     ("profile_photo", "Profile photograph", "Profile photograph reviewed"),
@@ -2130,7 +2285,7 @@ def _kyc_customer_payload(db: Session, customer: User) -> dict:
         "progress": {"completed": completed, "required": required, "percent": int((completed / required) * 100) if required else 0},
         "profile": {"customer_reference": customer.profile.customer_reference if customer.profile else None, "branch": customer.profile.branch if customer.profile else None, "date_of_birth": customer.profile.date_of_birth if customer.profile else None, "address": customer.profile.address if customer.profile else None, "state": customer.profile.state if customer.profile else None, "local_government": customer.profile.local_government if customer.profile else None, "nationality": customer.profile.nationality if customer.profile else None, "identity_type": customer.profile.identity_type if customer.profile else None, "nin_last4": customer.profile.nin_last4 if customer.profile else None, "bvn_last4": customer.profile.bvn_last4 if customer.profile else None, "employment_category": customer.profile.employment_category if customer.profile else None, "employer": customer.profile.employer if customer.profile else None, "business_name": customer.profile.business_name if customer.profile else None, "business_address": customer.profile.business_address if customer.profile else None, "gross_monthly_salary": customer.profile.gross_monthly_salary if customer.profile else None, "net_monthly_salary": customer.profile.net_monthly_salary if customer.profile else None, "bank_name": customer.profile.bank_name if customer.profile else None, "bank_account_last4": customer.profile.bank_account_last4 if customer.profile else None, "bank_account_holder_name": customer.profile.bank_account_holder_name if customer.profile else None, "kyc_status": customer.profile.kyc_status if customer.profile else "pending"},
         "checks": [{"id": check.id, "requirement_code": check.requirement_code, "label": check.label, "status": check.status, "mandatory": check.mandatory, "verification_method": check.verification_method, "evidence_required": check.evidence_required, "requirement_version": check.requirement_version, "evidence_note": check.evidence_note, "reviewed_by_id": check.reviewed_by_id, "reviewed_at": check.reviewed_at} for check in checks],
-        "documents": [{"id": document.id, "document_type": document.document_type, "original_name": document.original_name, "mime_type": document.mime_type, "size_bytes": document.size_bytes, "status": document.status, "version": document.version, "supersedes_document_id": document.supersedes_document_id, "created_at": document.created_at, "reviewed_by_id": document.reviewed_by_id, "reviewed_at": document.reviewed_at, "review_comment": document.review_comment, "expires_at": document.expires_at} for document in documents],
+        "documents": [{"id": document.id, "document_type": document.document_type, "document_side": document.document_side, "submission_source": document.submission_source, "captured_by_id": document.captured_by_id, "capture_timestamp": document.capture_timestamp, "original_name": document.original_name, "mime_type": document.mime_type, "size_bytes": document.size_bytes, "status": document.status, "version": document.version, "supersedes_document_id": document.supersedes_document_id, "created_at": document.created_at, "reviewed_by_id": document.reviewed_by_id, "reviewed_at": document.reviewed_at, "review_comment": document.review_comment, "expires_at": document.expires_at} for document in documents],
         "information_requests": [{"id": item.id, "reason": item.reason, "status": item.status, "response_note": item.response_note, "created_at": item.created_at, "responded_at": item.responded_at} for item in requests],
         "history": [{"id": item.id, "action": item.action, "from_status": item.from_status, "to_status": item.to_status, "reason": item.reason, "metadata": json.loads(item.metadata_json or "{}"), "created_at": item.created_at, "actor_id": item.actor_id} for item in history],
         "external_verifications": [{"id": item.id, "provider_code": item.provider_code, "verification_type": item.verification_type, "status": item.status, "provider_reference": item.provider_reference, "result_summary": item.result_summary, "failure_reason": item.failure_reason, "created_at": item.created_at} for item in external],
@@ -2717,7 +2872,8 @@ def restore_admin_customer(customer_id: int, payload: UserStatusIn, auth=Depends
 @app.post("/api/v1/admin/customers", response_model=MeOut, status_code=201)
 def create_staff_customer(payload: StaffCustomerCreateIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
     _, actor = auth
-    require_roles("super_admin", "administrator", "loan_officer")(actor)
+    if actor.role != "super_admin" and not has_permission(db, actor, "customers.create"):
+        raise HTTPException(status_code=403, detail="Insufficient permission to create customers")
     email = payload.email.strip().lower()
     phone = normalize_phone(payload.phone)
     if db.scalar(select(User.id).where(User.email == email)) or db.scalar(select(User.id).where(User.phone == phone)):
@@ -2726,10 +2882,14 @@ def create_staff_customer(payload: StaffCustomerCreateIn, auth=Depends(require_c
     customer = User(email=email, password_hash=hash_password(temporary_password), first_name=payload.first_name.strip(), last_name=payload.last_name.strip(), phone=phone, role="customer", must_change_password=True)
     db.add(customer)
     db.flush()
-    customer.profile = CustomerProfile(customer_reference=new_customer_reference(db), terms_version="staff-assisted-2026-01", privacy_version="2026-01", terms_accepted_at=datetime.now(timezone.utc), privacy_accepted_at=datetime.now(timezone.utc))
-    db.add(OnboardingProgress(customer_id=customer.id, current_step=2, completion_percent=14, status="draft"))
+    customer.profile = CustomerProfile(customer_reference=new_customer_reference(db), branch=payload.branch.strip() if payload.branch else None, employment_category=payload.employment_category.strip() if payload.employment_category else None, registration_source="ADMIN_ASSISTED", created_by_admin_id=actor.id, updated_by_admin_id=actor.id, terms_version="staff-assisted-2026-01", privacy_version="2026-01", terms_accepted_at=datetime.now(timezone.utc), privacy_accepted_at=datetime.now(timezone.utc))
+    db.add(OnboardingProgress(customer_id=customer.id, current_step=1, completion_percent=0, status="draft"))
     db.add(CustomerConsent(customer_id=customer.id, consent_type="staff_customer_authorization", version="2026-01"))
-    audit(db, actor.id, "staff.customer_created", "user", str(customer.id), "customer_authorization=true; password_delivery=not_configured")
+    activation_token, activation_expires = new_reset_token()
+    db.add(PasswordResetToken(user_id=customer.id, token_hash=token_digest(activation_token), expires_at=activation_expires, purpose="activation"))
+    activation_url = f"{settings.email_public_base_url.rstrip('/')}/activate?token={activation_token}"
+    _queue_user_email(db, customer, f"customer-activation:{customer.id}", "Activate your Atbridge customer account", f"Your Atbridge customer account has been created. Choose your password using this secure activation link: {activation_url}. The link expires in 30 minutes.", html_message=f"<p>Your Atbridge customer account has been created.</p><p><a href=\"{escape(activation_url)}\">Activate your account</a></p><p>This secure link expires in 30 minutes.</p>")
+    audit(db, actor.id, "staff.customer_created", "user", str(customer.id), "customer_authorization=true; registration_source=ADMIN_ASSISTED; activation_link=issued")
     db.commit()
     db.refresh(customer)
     return customer
@@ -2740,6 +2900,27 @@ def admin_customer_onboarding(customer_id: int, _: User = Depends(require_roles(
     customer = db.get(User, customer_id)
     if not customer or customer.role != "customer":
         raise HTTPException(status_code=404, detail="Customer not found")
+    return onboarding_state(db, customer)
+
+
+@app.patch("/api/v1/admin/customers/{customer_id}/onboarding/draft", response_model=OnboardingStateOut)
+def save_admin_customer_onboarding_draft(customer_id: int, payload: DraftSaveIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, actor = auth
+    if actor.role != "super_admin" and not (has_permission(db, actor, "customers.onboarding.manage") or has_permission(db, actor, "customers.edit")):
+        raise HTTPException(status_code=403, detail="Insufficient permission to manage customer onboarding")
+    customer = db.get(User, customer_id)
+    if not customer or customer.role != "customer":
+        raise HTTPException(status_code=404, detail="Customer not found")
+    _ensure_kyc_scope(actor, customer, db)
+    progress = ensure_onboarding_progress(db, customer.id)
+    draft = json.loads(progress.draft_json or "{}")
+    draft[str(payload.step)] = payload.data
+    progress.draft_json = json.dumps(draft)
+    progress.current_step = max(progress.current_step, payload.step)
+    customer.profile.updated_by_admin_id = actor.id
+    audit(db, actor.id, "customer.onboarding.draft_saved", "user", str(customer.id), f"step={payload.step}")
+    db.commit()
+    db.refresh(customer)
     return onboarding_state(db, customer)
 
 

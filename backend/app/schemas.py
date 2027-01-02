@@ -165,6 +165,10 @@ class UserStatusIn(BaseModel):
 class ProfileOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     customer_reference: str | None = None
+    branch: str | None = None
+    registration_source: str = "LEGACY_UNKNOWN"
+    created_by_admin_id: int | None = None
+    updated_by_admin_id: int | None = None
     other_names: str | None = None
     date_of_birth: str | None = None
     address: str | None = None
@@ -430,6 +434,8 @@ class StaffCustomerCreateIn(BaseModel):
     last_name: str = Field(min_length=1, max_length=80)
     email: str = Field(min_length=3, max_length=320)
     phone: str = Field(min_length=7, max_length=32)
+    branch: str | None = Field(default=None, max_length=120)
+    employment_category: str | None = Field(default=None, max_length=80)
     customer_authorization: bool
 
     @field_validator("customer_authorization")
@@ -1324,6 +1330,10 @@ class CustomerDocumentOut(BaseModel):
     reviewed_at: datetime | None = None
     review_comment: str | None = None
     expires_at: datetime | None = None
+    document_side: str = "single"
+    submission_source: str = "LEGACY_UNKNOWN"
+    captured_by_id: int | None = None
+    capture_timestamp: datetime | None = None
 
 
 class KycDecisionIn(BaseModel):

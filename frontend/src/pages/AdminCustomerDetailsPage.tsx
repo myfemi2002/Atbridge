@@ -1,8 +1,9 @@
 import React, { FormEvent, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { AdminCustomerDetail, adminCustomerDocumentUrl, ApiError, fetchAdminCustomer, updateAdminCustomer, suspendAdminCustomer, activateAdminCustomer, archiveAdminCustomer, restoreAdminCustomer } from '../lib/api';
+import { AdminCustomerDetail, adminCustomerDocumentUrl, ApiError, fetchAdminCustomer, updateAdminCustomer, suspendAdminCustomer, activateAdminCustomer, archiveAdminCustomer, restoreAdminCustomer, createAdminIdentityCaptureSession, captureAdminIdentityDocument, uploadAdminIdentityDocument } from '../lib/api';
 import { formatNaira } from '../data/finserveData';
 import { Pagination } from '../components/Pagination';
+import { IdentityCameraCapture } from '../components/IdentityCameraCapture';
 
 type DetailTab =
   | 'overview'
@@ -62,6 +63,47 @@ const paginateItems = <T,>(items: T[], page: number, pageSize: number) => ({
   items: items.slice((page - 1) * pageSize, page * pageSize),
   pageCount: Math.max(1, Math.ceil(items.length / pageSize)),
 });
+
+const AdminIdentityDocumentPanel: React.FC<{ customerId: number; onUploaded: () => void }> = ({ customerId, onUploaded }) => {
+  const { pushToast } = useApp();
+  const [documentType, setDocumentType] = useState('government_id');
+  const [documentSide, setDocumentSide] = useState<'single' | 'front' | 'back' | 'biodata'>('front');
+  const [busy, setBusy] = useState(false);
+
+  const capture = async (file: File) => {
+    setBusy(true);
+    try {
+      const session = await createAdminIdentityCaptureSession(customerId, documentType, documentSide);
+      await captureAdminIdentityDocument(customerId, session.session_token, file);
+      pushToast('Identity document captured and saved.');
+      onUploaded();
+    } catch (err) {
+      pushToast(err instanceof ApiError ? err.message : 'Unable to capture the identity document.', 'warning');
+    } finally { setBusy(false); }
+  };
+
+  const upload = async (file: File) => {
+    setBusy(true);
+    try {
+      await uploadAdminIdentityDocument(customerId, file, documentType, documentSide);
+      pushToast('Identity document uploaded and saved.');
+      onUploaded();
+    } catch (err) {
+      pushToast(err instanceof ApiError ? err.message : 'Unable to upload the identity document.', 'warning');
+    } finally { setBusy(false); }
+  };
+
+  return <div className="mb-5 rounded-lg border border-[var(--color-primary)]/30 bg-[var(--color-active-nav-bg)]/30 p-4">
+    <div className="flex flex-wrap items-end gap-3">
+      <label className="flex min-w-44 flex-1 flex-col gap-1 text-sm font-semibold"><span>Identity document</span><select value={documentType} onChange={(event) => setDocumentType(event.target.value)} className="rounded border fs-input px-3 py-2"><option value="government_id">Government ID</option><option value="passport">Passport</option><option value="drivers_license">Driver’s licence</option><option value="national_id">National ID</option></select></label>
+      <label className="flex min-w-32 flex-1 flex-col gap-1 text-sm font-semibold"><span>Document side</span><select value={documentSide} onChange={(event) => setDocumentSide(event.target.value as typeof documentSide)} className="rounded border fs-input px-3 py-2"><option value="single">Single</option><option value="front">Front</option><option value="back">Back</option><option value="biodata">Biodata</option></select></label>
+    </div>
+    <div className="mt-3 grid gap-3 lg:grid-cols-2">
+      <IdentityCameraCapture label="Admin camera capture" disabled={busy} onCapture={capture} />
+      <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center rounded border border-dashed p-4 text-center text-sm"><span className="material-symbols-outlined text-2xl">upload_file</span><span className="mt-1 font-semibold">Admin file upload</span><span className="mt-1 text-xs text-slate-500">Use only when your assigned permission allows it.</span><input type="file" accept="image/*,.pdf" disabled={busy} className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; event.currentTarget.value = ''; if (file) void upload(file); }} /></label>
+    </div>
+  </div>;
+};
 
 export const AdminCustomerDetailsPage: React.FC<{ customerId: number; editMode: boolean; onBack: () => void; onEdit: () => void }> = ({ customerId, editMode, onBack, onEdit }) => {
   const { pushToast } = useApp();
@@ -219,7 +261,7 @@ export const AdminCustomerDetailsPage: React.FC<{ customerId: number; editMode: 
             {tab === 'employment' && <dl className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md"><Field label="Employment category" value={profile?.employment_category} /><Field label="Employer" value={profile?.employer} /><Field label="Designation" value={profile?.job_designation} /><Field label="Department" value={profile?.department} /><Field label="Staff ID" value={profile?.staff_id} /><Field label="Employment date" value={profile?.employment_date} /><Field label="Employment status" value={profile?.employment_status} /><Field label="Employer address" value={profile?.business_address ?? profile?.state_of_employment} /></dl>}
             {tab === 'financial' && <dl className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md"><Field label="Gross monthly income" value={profile?.gross_monthly_salary ? formatNaira(Number(profile.gross_monthly_salary)) : null} /><Field label="Net monthly income" value={profile?.net_monthly_salary ? formatNaira(Number(profile.net_monthly_salary)) : null} /><Field label="Other income" value={profile?.other_income ? formatNaira(Number(profile.other_income)) : null} /><Field label="Existing loan deductions" value={profile?.existing_loan_deductions ? formatNaira(Number(profile.existing_loan_deductions)) : null} /><Field label="Bank name" value={profile?.bank_name} /><Field label="Account number" value={profile?.bank_account_last4} sensitive /><Field label="Account holder" value={profile?.bank_account_holder_name} /><Field label="Verification" value="Not verified by an external provider" /></dl>}
             {tab === 'kyc' && <dl className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md"><Field label="KYC status" value={profile?.kyc_status} /><Field label="NIN" value={profile?.nin_last4} sensitive /><Field label="BVN" value="Stored securely; full value is not displayed" /><Field label="Identification type" value={profile?.identity_type} /><Field label="Identity expiry" value={profile?.identity_expiry_date} /><Field label="Verification history" value="See Activity & Audit" /></dl>}
-            {tab === 'documents' && (detail.documents.length ? <><div className="overflow-x-auto"><table className="w-full text-left"><thead className="fs-table-header"><tr><th className="p-3">Document</th><th className="p-3">Type</th><th className="p-3">Uploaded</th><th className="p-3">Status</th><th className="p-3">Action</th></tr></thead><tbody className="divide-y divide-light-outline dark:divide-dark-outline">{documentsPage.items.map((document) => <tr key={document.id}><td className="p-3">{document.original_name}</td><td className="p-3">{document.document_type}</td><td className="p-3">{formatDate(document.created_at)}</td><td className="p-3">{document.status}</td><td className="p-3"><a href={adminCustomerDocumentUrl(document.id)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[var(--color-link)] hover:underline"><span className="material-symbols-outlined text-[16px]">open_in_new</span>Preview / Download</a></td></tr>)}</tbody></table></div><Pagination page={detailPage} pageCount={documentsPage.pageCount} total={detail.documents.length} pageSize={detailPageSize} onPageChange={setDetailPage} /></> : <EmptyState text="No supporting documents have been uploaded." />)}
+            {tab === 'documents' && <><AdminIdentityDocumentPanel customerId={customerId} onUploaded={load} />{detail.documents.length ? <><div className="overflow-x-auto"><table className="w-full text-left"><thead className="fs-table-header"><tr><th className="p-3">Document</th><th className="p-3">Type / side</th><th className="p-3">Source</th><th className="p-3">Uploaded</th><th className="p-3">Status</th><th className="p-3">Action</th></tr></thead><tbody className="divide-y divide-light-outline dark:divide-dark-outline">{documentsPage.items.map((document) => <tr key={document.id}><td className="p-3">{document.original_name}</td><td className="p-3">{document.document_type} / {document.document_side || 'single'}</td><td className="p-3">{document.submission_source || 'LEGACY_UNKNOWN'}</td><td className="p-3">{formatDate(document.created_at)}</td><td className="p-3">{document.status}</td><td className="p-3"><a href={adminCustomerDocumentUrl(document.id)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[var(--color-link)] hover:underline"><span className="material-symbols-outlined text-[16px]">open_in_new</span>Preview / Download</a></td></tr>)}</tbody></table></div><Pagination page={detailPage} pageCount={documentsPage.pageCount} total={detail.documents.length} pageSize={detailPageSize} onPageChange={setDetailPage} /></> : <EmptyState text="No supporting documents have been uploaded." />}</>}
             {tab === 'kin' && (detail.next_of_kin ? <dl className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">{Object.entries(detail.next_of_kin).map(([key, value]) => <Field key={key} label={key.replaceAll('_', ' ')} value={value} />)}</dl> : <EmptyState text="No next-of-kin record is available." />)}
             {tab === 'guarantors' && (detail.guarantors.length ? <><div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">{guarantorsPage.items.map((item, index) => <div key={String(item.id ?? index)} className="rounded border p-4"><h3 className="font-title text-title-md">{display(item.full_name)}</h3><p className="mt-1 text-body-md">{display(item.relationship)} · {display(item.phone)}</p><p className="mt-2 text-body-md">Verification: {display(item.verification_status)}</p></div>)}</div><Pagination page={detailPage} pageCount={guarantorsPage.pageCount} total={detail.guarantors.length} pageSize={detailPageSize} onPageChange={setDetailPage} /></> : <EmptyState text="No guarantor records are available." />)}
             {tab === 'applications' && (detail.applications.length ? <><div className="overflow-x-auto"><table className="w-full text-left"><thead className="fs-table-header"><tr><th className="p-3">Reference</th><th className="p-3">Amount</th><th className="p-3">Term</th><th className="p-3">Status</th><th className="p-3">Date</th></tr></thead><tbody className="divide-y divide-light-outline dark:divide-dark-outline">{applicationsPage.items.map((item) => <tr key={item.id}><td className="p-3 font-mono text-mono-sm">{item.reference}</td><td className="p-3">{formatNaira(Number(item.amount))}</td><td className="p-3">{item.term_months} months</td><td className="p-3">{item.status}</td><td className="p-3">{formatDate(item.created_at)}</td></tr>)}</tbody></table></div><Pagination page={detailPage} pageCount={applicationsPage.pageCount} total={detail.applications.length} pageSize={detailPageSize} onPageChange={setDetailPage} /></> : <EmptyState text="No loan applications are recorded." />)}

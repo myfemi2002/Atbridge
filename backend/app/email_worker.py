@@ -12,20 +12,22 @@ from sqlalchemy import select
 
 from .db import SessionLocal
 from .email_service import ensure_email_provider_rows, process_delivery
-from .models import EmailDelivery
+from .models import EmailDelivery, utcnow
 
 
-def process_pending(limit: int = 50) -> int:
-    db = SessionLocal()
+def process_pending(limit: int = 50, db=None) -> int:
+    owns_session = db is None
+    db = db or SessionLocal()
     try:
-        now = datetime.now(timezone.utc)
+        now = utcnow()
         deliveries = list(db.scalars(select(EmailDelivery).where(EmailDelivery.status.in_(("queued", "retryable")), (EmailDelivery.next_attempt_at.is_(None) | (EmailDelivery.next_attempt_at <= now))).order_by(EmailDelivery.created_at.asc()).limit(limit)))
         for delivery in deliveries:
             process_delivery(db, delivery)
         db.commit()
         return len(deliveries)
     finally:
-        db.close()
+        if owns_session:
+            db.close()
 
 
 def main() -> None:

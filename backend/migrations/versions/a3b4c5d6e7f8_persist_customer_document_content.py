@@ -6,7 +6,10 @@ import sqlalchemy as sa
 from alembic import op
 
 
-revision: str = "a3b4c5d6e7f8"
+# This file historically shared a revision id with the admin-assisted capture
+# migration. Keep the migration itself intact but give it a unique identity so
+# Alembic can build a deterministic graph on existing deployments.
+revision: str = "a3b4c5d6e7f9"
 down_revision: Union[str, Sequence[str], None] = "z2a3b4c5d6e7"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None

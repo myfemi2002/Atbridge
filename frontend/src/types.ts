@@ -12,6 +12,7 @@ export type AppRoute =
   | 'welcome'
   | 'login'
   | 'adminLogin'
+  | 'activate'
   | 'register'
   | 'dashboard'
   | 'admin';
@@ -52,6 +53,8 @@ export type CustomerSection =
 export type AdminSection =
   | 'dashboard'
   | 'customers'
+  | 'customer-create'
+  | 'customer-incomplete'
   | 'kyc'
   | 'kyc-settings'
   | 'kyc-reports'

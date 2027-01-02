@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .communication_service import (
+    automation_state,
     dashboard_snapshot,
     ensure_communication_defaults,
     preference_for,
@@ -22,7 +23,7 @@ from .db import get_db
 from .dependencies import current_user, require_csrf, require_permissions
 from .email_service import provider_status
 from .config import get_settings
-from .models import CommunicationPreference, CommunicationRule, CommunicationScheduledMessage, CommunicationTemplate, User
+from .models import CommunicationAutomationState, CommunicationPreference, CommunicationRule, CommunicationScheduledMessage, CommunicationSpecialDay, CommunicationTemplate, User
 
 
 router = APIRouter(prefix="/api/v1")
@@ -64,6 +65,23 @@ class CommunicationSendIn(BaseModel):
     scheduled_at: datetime | None = None
 
 
+class CommunicationAutomationIn(BaseModel):
+    automation_enabled: bool | None = None
+    emergency_paused: bool | None = None
+
+
+class SpecialDayIn(BaseModel):
+    code: str = Field(min_length=2, max_length=120)
+    name: str = Field(min_length=2, max_length=160)
+    occasion_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    send_time: str = Field(default="08:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    timezone: str = Field(default="Africa/Lagos", max_length=64)
+    template_code: str = "special-day-greeting"
+    channels: list[str] = Field(default_factory=lambda: ["in_app", "email"], min_length=1)
+    recurrence: str = Field(default="annual", pattern=r"^(annual|once)$")
+    enabled: bool = False
+
+
 def _preference_payload(preference: CommunicationPreference) -> dict[str, Any]:
     return {"id": preference.id, "email_enabled": preference.email_enabled, "sms_enabled": preference.sms_enabled, "whatsapp_enabled": preference.whatsapp_enabled, "in_app_enabled": preference.in_app_enabled, "whatsapp_number": preference.whatsapp_number, "whatsapp_uses_primary_phone": preference.whatsapp_uses_primary_phone, "quiet_hours_start": preference.quiet_hours_start, "quiet_hours_end": preference.quiet_hours_end, "timezone": preference.timezone, "transactional_consent_at": preference.transactional_consent_at, "updated_at": preference.updated_at}
 
@@ -91,7 +109,32 @@ def update_customer_communication_preferences(payload: CommunicationPreferenceIn
 @router.get("/admin/communication/dashboard")
 def admin_communication_dashboard(_: User = Depends(require_permissions("communication.dashboard.view")), db: Session = Depends(get_db)):
     ensure_communication_defaults(db)
-    return dashboard_snapshot(db)
+    snapshot = dashboard_snapshot(db)
+    snapshot["automation"]["providers"] = provider_status(db, get_settings())
+    return snapshot
+
+
+@router.get("/admin/communication/automation")
+def admin_communication_automation(_: User = Depends(require_permissions("communication.dashboard.view")), db: Session = Depends(get_db)):
+    ensure_communication_defaults(db)
+    state = automation_state(db)
+    return {"automation_enabled": state.automation_enabled, "emergency_paused": state.emergency_paused, "timezone": state.timezone, "worker_id": state.worker_id, "last_heartbeat_at": state.last_heartbeat_at, "last_successful_evaluation_at": state.last_successful_evaluation_at, "last_job_processed_at": state.last_job_processed_at, "next_evaluation_at": state.next_evaluation_at, "last_error": state.last_error}
+
+
+@router.patch("/admin/communication/automation")
+def update_communication_automation(payload: CommunicationAutomationIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, actor = auth
+    from .dependencies import has_permission
+    if not has_permission(db, actor, "communication.rules.manage"):
+        raise HTTPException(status_code=403, detail="Insufficient permission")
+    state = automation_state(db)
+    values = payload.model_dump(exclude_none=True)
+    for field, value in values.items():
+        setattr(state, field, value)
+    state.updated_by_id = actor.id
+    state.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"automation_enabled": state.automation_enabled, "emergency_paused": state.emergency_paused, "updated_at": state.updated_at}
 
 
 @router.get("/admin/communication/repayments/upcoming")
@@ -108,6 +151,48 @@ def admin_overdue_repayments(_: User = Depends(require_permissions("communicatio
 def admin_communication_rules(_: User = Depends(require_permissions("communication.rules.view")), db: Session = Depends(get_db)):
     ensure_communication_defaults(db)
     return [{"id": item.id, "code": item.code, "name": item.name, "description": item.description, "kind": item.kind, "enabled": item.enabled, "days_offset": item.days_offset, "repeat_interval_days": item.repeat_interval_days, "send_time": item.send_time, "timezone": item.timezone, "channels": json.loads(item.channels_json or "[]"), "template_code": item.template_code, "live_outbound_enabled": item.live_outbound_enabled, "updated_at": item.updated_at} for item in db.scalars(select(CommunicationRule).order_by(CommunicationRule.id)).all()]
+
+
+@router.get("/admin/communication/special-days")
+def admin_special_days(_: User = Depends(require_permissions("communication.rules.view")), db: Session = Depends(get_db)):
+    return [{"id": item.id, "code": item.code, "name": item.name, "occasion_date": item.occasion_date, "send_time": item.send_time, "timezone": item.timezone, "template_code": item.template_code, "channels": json.loads(item.channels_json or "[]"), "recurrence": item.recurrence, "enabled": item.enabled, "updated_at": item.updated_at} for item in db.scalars(select(CommunicationSpecialDay).order_by(CommunicationSpecialDay.occasion_date)).all()]
+
+
+@router.post("/admin/communication/special-days")
+def create_special_day(payload: SpecialDayIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, actor = auth
+    from .dependencies import has_permission
+    if not has_permission(db, actor, "communication.rules.manage"):
+        raise HTTPException(status_code=403, detail="Insufficient permission")
+    if set(payload.channels) - {"in_app", "email", "sms", "whatsapp"}:
+        raise HTTPException(status_code=422, detail="Unsupported communication channel")
+    if db.scalar(select(CommunicationSpecialDay.id).where(CommunicationSpecialDay.code == payload.code)):
+        raise HTTPException(status_code=409, detail="Special day code already exists")
+    item = CommunicationSpecialDay(**payload.model_dump(exclude={"channels"}), channels_json=json.dumps(payload.channels), updated_by_id=actor.id, created_at=datetime.now(timezone.utc), updated_at=datetime.now(timezone.utc))
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return {"id": item.id, "code": item.code, "enabled": item.enabled}
+
+
+@router.patch("/admin/communication/special-days/{special_day_id}")
+def update_special_day(special_day_id: int, payload: SpecialDayIn, auth=Depends(require_csrf), db: Session = Depends(get_db)):
+    _, actor = auth
+    from .dependencies import has_permission
+    if not has_permission(db, actor, "communication.rules.manage"):
+        raise HTTPException(status_code=403, detail="Insufficient permission")
+    if set(payload.channels) - {"in_app", "email", "sms", "whatsapp"}:
+        raise HTTPException(status_code=422, detail="Unsupported communication channel")
+    item = db.get(CommunicationSpecialDay, special_day_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Special day not found")
+    for field, value in payload.model_dump(exclude={"channels"}).items():
+        setattr(item, field, value)
+    item.channels_json = json.dumps(payload.channels)
+    item.updated_by_id = actor.id
+    item.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"id": item.id, "code": item.code, "enabled": item.enabled}
 
 
 @router.patch("/admin/communication/rules/{rule_id}")
@@ -213,4 +298,6 @@ def admin_run_communication_worker(auth=Depends(require_csrf), db: Session = Dep
     from .dependencies import has_permission
     if not has_permission(db, actor, "communication.worker.run"):
         raise HTTPException(status_code=403, detail="Insufficient permission")
+    # Kept only for explicitly authorised diagnostics. Normal operation is
+    # performed by the supervised communication worker process.
     return {"processed": process_due_messages(db), "rules_created": run_enabled_rules(db)}

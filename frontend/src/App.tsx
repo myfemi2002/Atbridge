@@ -12,6 +12,7 @@ import { PropertyFinancingPage } from './pages/PropertyFinancingPage';
 import { CalculatorsPage } from './pages/CalculatorsPage';
 import { WelcomeScreenPage } from './pages/WelcomeScreenPage';
 import { CustomerLoginPage } from './pages/CustomerLoginPage';
+import { CustomerActivationPage } from './pages/CustomerActivationPage';
 import { CustomerRegistrationPage } from './pages/CustomerRegistrationPage';
 import { CustomerDashboardPage } from './pages/CustomerDashboardPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
@@ -87,6 +88,8 @@ const AtbridgeRouter: React.FC = () => {
       return <CustomerLoginPage />;
     case 'adminLogin':
       return <CustomerLoginPage adminOnly />;
+    case 'activate':
+      return <CustomerActivationPage />;
     case 'register':
       return <CustomerRegistrationPage />;
     case 'dashboard':

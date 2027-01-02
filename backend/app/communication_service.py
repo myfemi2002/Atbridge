@@ -13,9 +13,13 @@ from decimal import Decimal
 import hashlib
 import json
 import re
+import socket
+import uuid
+import calendar
 from typing import Any
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -23,15 +27,19 @@ from .config import get_settings
 from .email_service import EmailMessage, queue_email
 from .models import (
     CommunicationMessage,
+    CommunicationAutomationState,
     CommunicationPreference,
     CommunicationRule,
     CommunicationRuleRun,
     CommunicationScheduledMessage,
+    CommunicationSpecialDay,
     CommunicationTemplate,
     CommunicationTemplateVersion,
+    CustomerProfile,
     Loan,
     LoanInstallment,
     Notification,
+    Repayment,
     User,
     utcnow,
 )
@@ -65,6 +73,15 @@ DEFAULT_TEMPLATES = (
         "body": "Hello {{first_name}}, we wish you a wonderful birthday from everyone at Atbridge.",
         "variables": ["first_name"],
     },
+    {
+        "code": "special-day-greeting",
+        "name": "Special-day greeting",
+        "category": "special_day",
+        "channel": "email",
+        "subject": "Warm wishes from Atbridge",
+        "body": "Hello {{first_name}}, warm wishes from everyone at Atbridge on {{occasion_name}}.",
+        "variables": ["first_name", "occasion_name"],
+    },
 )
 
 
@@ -78,6 +95,12 @@ def _json(value: str | None, default: Any) -> Any:
 
 def _now_utc() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _aware(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
 
 
 def _date(value: str) -> date:
@@ -116,10 +139,71 @@ def ensure_communication_defaults(db: Session) -> None:
             db.add(CommunicationTemplateVersion(template_id=template.id, version=1, subject=template.subject, body=template.body, status="published", created_at=now))
     default_rule = db.scalar(select(CommunicationRule).where(CommunicationRule.code == "repayment-due-soon"))
     if default_rule is None:
-        db.add(CommunicationRule(code="repayment-due-soon", name="Repayment due soon", description="Default reminder three days before a scheduled repayment.", kind="repayment_reminder", enabled=False, days_offset=3, repeat_interval_days=1, send_time="08:00", timezone="Africa/Lagos", channels_json='["in_app","email"]', template_code="repayment-reminder", max_per_obligation=1, live_outbound_enabled=False, created_at=now, updated_at=now))
+        db.add(CommunicationRule(code="repayment-due-soon", name="Upcoming repayment reminders", description="Daily reminder from three days before a scheduled repayment while an amount remains outstanding.", kind="repayment_reminder", enabled=True, days_offset=3, repeat_interval_days=1, send_time="08:00", timezone="Africa/Lagos", channels_json='["in_app","email"]', template_code="repayment-reminder", max_per_obligation=1, live_outbound_enabled=False, created_at=now, updated_at=now))
+    elif not default_rule.enabled and default_rule.updated_by_id is None:
+        default_rule.enabled = True
+    elif default_rule.updated_by_id is None and not default_rule.enabled:
+        default_rule.enabled = True
+        default_rule.updated_at = now
     overdue_rule = db.scalar(select(CommunicationRule).where(CommunicationRule.code == "repayment-overdue-daily"))
     if overdue_rule is None:
-        db.add(CommunicationRule(code="repayment-overdue-daily", name="Overdue repayment follow-up", description="Default daily overdue reminder. Disabled until an authorised operator enables it.", kind="repayment_reminder", enabled=False, days_offset=0, repeat_interval_days=1, send_time="08:00", timezone="Africa/Lagos", channels_json='["in_app","email"]', template_code="repayment-overdue", max_per_obligation=1, overdue_aging_days=1, live_outbound_enabled=False, created_at=now, updated_at=now))
+        db.add(CommunicationRule(code="repayment-overdue-daily", name="Overdue repayment reminders", description="Daily overdue reminder subject to customer preferences and contact-frequency safeguards.", kind="repayment_reminder", enabled=True, days_offset=0, repeat_interval_days=1, send_time="08:00", timezone="Africa/Lagos", channels_json='["in_app","email"]', template_code="repayment-overdue", max_per_obligation=1, overdue_aging_days=1, live_outbound_enabled=False, created_at=now, updated_at=now))
+    elif not overdue_rule.enabled and overdue_rule.updated_by_id is None:
+        overdue_rule.enabled = True
+    elif overdue_rule.updated_by_id is None and not overdue_rule.enabled:
+        overdue_rule.enabled = True
+        overdue_rule.updated_at = now
+    if db.scalar(select(CommunicationRule).where(CommunicationRule.code == "repayment-due-today")) is None:
+        db.add(CommunicationRule(code="repayment-due-today", name="Due-today repayment reminders", description="Automatic reminder on the scheduled repayment date when the obligation remains outstanding.", kind="repayment_reminder", enabled=True, days_offset=0, repeat_interval_days=1, send_time="08:00", timezone="Africa/Lagos", channels_json='["in_app","email"]', template_code="repayment-reminder", max_per_obligation=1, live_outbound_enabled=False, created_at=now, updated_at=now))
+    if db.scalar(select(CommunicationRule).where(CommunicationRule.code == "birthday-greetings")) is None:
+        db.add(CommunicationRule(code="birthday-greetings", name="Birthday greetings", description="Daily assessment of customer birthdays with one greeting per customer per year.", kind="birthday", enabled=True, days_offset=0, repeat_interval_days=365, send_time="08:00", timezone="Africa/Lagos", channels_json='["in_app"]', template_code="birthday-greeting", max_per_obligation=1, live_outbound_enabled=False, created_at=now, updated_at=now))
+    else:
+        birthday_rule = db.scalar(select(CommunicationRule).where(CommunicationRule.code == "birthday-greetings"))
+        if birthday_rule and birthday_rule.updated_by_id is None and not birthday_rule.enabled:
+            birthday_rule.enabled = True
+            birthday_rule.channels_json = '["in_app"]'
+            birthday_rule.updated_at = now
+    if db.scalar(select(CommunicationRule).where(CommunicationRule.code == "special-day-greetings")) is None:
+        db.add(CommunicationRule(code="special-day-greetings", name="Special-day greetings", description="Dispatches only administrator-approved occasions.", kind="special_day", enabled=False, days_offset=0, repeat_interval_days=365, send_time="08:00", timezone="Africa/Lagos", channels_json='["in_app"]', template_code="special-day-greeting", max_per_obligation=1, live_outbound_enabled=False, created_at=now, updated_at=now))
+    if db.scalar(select(CommunicationAutomationState).where(CommunicationAutomationState.id == 1)) is None:
+        db.add(CommunicationAutomationState(id=1, automation_enabled=True, emergency_paused=False, timezone="Africa/Lagos", created_at=now, updated_at=now))
+    db.commit()
+
+
+def automation_state(db: Session) -> CommunicationAutomationState:
+    state = db.get(CommunicationAutomationState, 1)
+    if state is None:
+        state = CommunicationAutomationState(id=1, automation_enabled=True, emergency_paused=False, timezone="Africa/Lagos", created_at=utcnow(), updated_at=utcnow())
+        db.add(state)
+        db.flush()
+    return state
+
+
+def acquire_worker_lease(db: Session, worker_id: str, *, lease_seconds: int = 90) -> bool:
+    """Claim the singleton scheduler/worker lease without creating per-web-worker schedulers."""
+    now = utcnow()
+    state = automation_state(db)
+    lease_until = _aware(state.lease_until)
+    if state.worker_id not in (None, worker_id) and lease_until and lease_until > now:
+        db.rollback()
+        return False
+    result = db.execute(update(CommunicationAutomationState).where(CommunicationAutomationState.id == 1, or_(CommunicationAutomationState.worker_id.is_(None), CommunicationAutomationState.worker_id == worker_id, CommunicationAutomationState.lease_until.is_(None), CommunicationAutomationState.lease_until <= now)).values(worker_id=worker_id, lease_until=now + timedelta(seconds=lease_seconds), last_heartbeat_at=now, started_at=state.started_at or now, updated_at=now))
+    db.commit()
+    return result.rowcount == 1
+
+
+def heartbeat(db: Session, worker_id: str, *, error: str | None = None, next_evaluation_at: datetime | None = None) -> None:
+    now = utcnow()
+    state = automation_state(db)
+    if state.worker_id not in (None, worker_id):
+        return
+    state.worker_id = worker_id
+    state.lease_until = now + timedelta(seconds=90)
+    state.last_heartbeat_at = now
+    state.last_error = error
+    if next_evaluation_at is not None:
+        state.next_evaluation_at = next_evaluation_at
+    state.updated_at = now
     db.commit()
 
 
@@ -166,7 +250,45 @@ def dashboard_snapshot(db: Session) -> dict[str, Any]:
     obligations = repayment_obligations(db)
     upcoming = [item for item in obligations if item["status"] == "upcoming"]
     overdue = [item for item in obligations if item["status"] == "overdue"]
-    return {"upcoming_count": len(upcoming), "overdue_count": len(overdue), "paid_count": sum(item["status"] == "paid" for item in obligations), "total_obligations": len(obligations), "upcoming": upcoming[:10], "overdue": overdue[:10]}
+    today = _now_utc().date()
+    state = automation_state(db)
+    heartbeat_age = (utcnow() - _aware(state.last_heartbeat_at)).total_seconds() if state.last_heartbeat_at else None
+    if not state.automation_enabled or state.emergency_paused:
+        service_status = "paused"
+    elif heartbeat_age is None or heartbeat_age > 180:
+        service_status = "offline"
+    elif state.last_error:
+        service_status = "degraded"
+    else:
+        service_status = "running"
+    scheduled = list(db.scalars(select(CommunicationScheduledMessage).where(CommunicationScheduledMessage.scheduled_at >= datetime.combine(today, time.min, tzinfo=timezone.utc))).all())
+    messages = list(db.scalars(select(CommunicationMessage).where(CommunicationMessage.created_at >= datetime.combine(today, time.min, tzinfo=timezone.utc))).all())
+    return {
+        "upcoming_count": len(upcoming), "overdue_count": len(overdue),
+        "paid_count": sum(item["status"] == "paid" for item in obligations),
+        "total_obligations": len(obligations), "upcoming": upcoming[:10], "overdue": overdue[:10],
+        "categories": {
+            "within_7_days": sum(item["status"] == "upcoming" and 0 <= item["days_until_due"] <= 7 for item in obligations),
+            "within_3_days": sum(item["status"] == "upcoming" and 0 <= item["days_until_due"] <= 3 for item in obligations),
+            "within_2_days": sum(item["status"] == "upcoming" and 0 <= item["days_until_due"] <= 2 for item in obligations),
+            "tomorrow": sum(item["status"] == "upcoming" and item["days_until_due"] == 1 for item in obligations),
+            "today": sum(item["status"] == "upcoming" and item["days_until_due"] == 0 for item in obligations),
+            "overdue": len(overdue), "paid": sum(item["status"] == "paid" for item in obligations),
+        },
+        "automation": {
+            "status": service_status, "automation_enabled": state.automation_enabled,
+            "emergency_paused": state.emergency_paused, "scheduler_status": service_status,
+            "worker_status": service_status, "worker_id": state.worker_id,
+            "last_heartbeat_at": state.last_heartbeat_at, "last_successful_evaluation_at": state.last_successful_evaluation_at,
+            "last_job_processed_at": state.last_job_processed_at, "next_evaluation_at": state.next_evaluation_at,
+            "pending_job_count": sum(item.status == "scheduled" for item in scheduled),
+            "failed_job_count": sum(item.status == "failed" for item in scheduled),
+            "messages_sent_today": sum(item.status in {"sent", "delivered", "sandboxed"} for item in messages),
+            "messages_delivered_today": sum(item.status == "delivered" for item in messages),
+            "messages_suppressed_today": sum(item.status == "suppressed" for item in messages),
+            "business_timezone": state.timezone or "Africa/Lagos",
+        },
+    }
 
 
 def _template(db: Session, code: str) -> CommunicationTemplate | None:
@@ -201,11 +323,73 @@ def schedule_repayment_reminder(db: Session, obligation: dict[str, Any], rule: C
 def process_scheduled_message(db: Session, message: CommunicationScheduledMessage) -> CommunicationScheduledMessage:
     now = utcnow()
     message.attempts += 1
+    state = automation_state(db)
+    if not state.automation_enabled or state.emergency_paused:
+        message.status = "suppressed"
+        message.last_error = "Outbound communications are paused by an authorised administrator"
+        message.updated_at = now
+        return message
     preference = preference_for(db, message.user_id)
     user = db.get(User, message.user_id)
     if user is None:
         message.status, message.last_error = "failed", "Recipient account no longer exists"
         return message
+    if preference.quiet_hours_start and preference.quiet_hours_end:
+        try:
+            local_time = now.astimezone(ZoneInfo(preference.timezone or "Africa/Lagos")).time()
+            start = time.fromisoformat(preference.quiet_hours_start)
+            end = time.fromisoformat(preference.quiet_hours_end)
+            in_quiet_hours = (start <= local_time < end) if start <= end else (local_time >= start or local_time < end)
+            if in_quiet_hours:
+                message.scheduled_at = now + timedelta(minutes=15)
+                message.last_error = "Held during recipient quiet hours"
+                message.updated_at = now
+                return message
+        except (ValueError, KeyError):
+            # An invalid preference is ignored rather than blocking account
+            # notifications; the saved value remains visible for correction.
+            pass
+    # Re-check the authoritative instalment immediately before dispatch. A
+    # queued reminder is suppressed when payment completed after scheduling,
+    # and a partial payment updates the message to the remaining balance.
+    if message.obligation_key and message.obligation_key.startswith("loan-installment:"):
+        try:
+            installment_id = int(message.obligation_key.rsplit(":", 1)[1])
+        except ValueError:
+            installment_id = 0
+        installment = db.get(LoanInstallment, installment_id)
+        if installment is None:
+            message.status, message.last_error = "suppressed", "Repayment obligation no longer exists"
+            message.updated_at = now
+            return message
+        loan = db.get(Loan, installment.loan_id)
+        pending_payment = db.scalar(
+            select(Repayment.id).where(
+                Repayment.loan_id == installment.loan_id,
+                Repayment.verification_status.in_(("pending", "pending_verification", "submitted", "under_review")),
+                Repayment.status.not_in(("rejected", "reversed")),
+            )
+        )
+        if pending_payment:
+            # A submitted payment is not a verified payment. Hold the reminder
+            # and re-evaluate after verification instead of telling the customer
+            # that no payment was made.
+            message.status = "scheduled"
+            message.scheduled_at = now + timedelta(minutes=30)
+            message.last_error = "Payment submitted and awaiting verification"
+            message.updated_at = now
+            return message
+        obligation = classify_installment(installment, now.date())
+        if obligation["status"] == "paid":
+            message.status, message.last_error = "suppressed", "Repayment obligation was fully paid before dispatch"
+            message.updated_at = now
+            return message
+        template = _template(db, message.template_code or "")
+        if template and loan:
+            variables = {"first_name": user.first_name, "loan_reference": loan.reference, "amount_due": format_naira(obligation["amount_due"]), "due_date": _date(obligation["due_date"]).strftime("%d %b %Y"), "days_label": "today" if obligation["days_until_due"] == 0 else f"in {obligation['days_until_due']} days"}
+            message.subject = render_template(template.subject, variables, _json(template.allowed_variables_json, []))
+            message.body = render_template(template.body, variables, _json(template.allowed_variables_json, []))
+            message.variables_json = json.dumps(variables)
     channels = _json(message.channels_json, ["in_app"])
     accepted = 0
     failures: list[str] = []
@@ -222,6 +406,12 @@ def process_scheduled_message(db: Session, message: CommunicationScheduledMessag
             record.status, record.sent_at = "sent", now
             accepted += 1
         elif channel == "email":
+            rule = db.get(CommunicationRule, message.rule_id) if message.rule_id else None
+            if rule and not rule.live_outbound_enabled and get_settings().app_env.lower() in {"production", "prod", "staging"}:
+                record.status, record.last_error = "suppressed", "Live email is not authorised for this rule"
+                failures.append(record.last_error)
+                db.add(record)
+                continue
             delivery = queue_email(db, EmailMessage(to_email=user.email, to_name=f"{user.first_name} {user.last_name}".strip(), subject=message.subject, html=f"<p>{message.body}</p>", text=message.body, event_key=f"communication:{message.id}", category=message.category), user_id=user.id)
             if delivery is None:
                 record.status, record.last_error = "suppressed", "Recipient email is suppressed"
@@ -234,8 +424,8 @@ def process_scheduled_message(db: Session, message: CommunicationScheduledMessag
             record.status, record.last_error = "failed", f"{channel} provider is not configured"
             failures.append(record.last_error)
         db.add(record)
-    message.status = "queued" if accepted else "failed"
-    message.sent_at = now if accepted else None
+    message.status = "queued" if accepted else ("suppressed" if failures and all("disabled" in item or "not authorised" in item for item in failures) else "failed")
+    message.sent_at = None
     message.last_error = "; ".join(failures)[:500] if failures else None
     message.updated_at = now
     return message
@@ -250,26 +440,162 @@ def process_due_messages(db: Session, limit: int = 50) -> int:
     return len(messages)
 
 
+def _send_time(send_time: str, timezone_name: str, now: datetime) -> datetime:
+    try:
+        local_now = now.astimezone(ZoneInfo(timezone_name or "Africa/Lagos"))
+        hour, minute = (int(value) for value in send_time.split(":", 1))
+        scheduled_local = datetime.combine(local_now.date(), time(hour, minute), tzinfo=local_now.tzinfo)
+        return now if scheduled_local <= now else scheduled_local.astimezone(timezone.utc)
+    except (ValueError, KeyError):
+        return now
+
+
+def _rule_send_time(rule: CommunicationRule, now: datetime) -> datetime:
+    return _send_time(rule.send_time, rule.timezone, now)
+
+
+def _claim_rule_run(db: Session, rule: CommunicationRule, user_id: int, obligation_key: str, occurrence_key: str, now: datetime) -> bool:
+    try:
+        with db.begin_nested():
+            db.add(CommunicationRuleRun(rule_id=rule.id, user_id=user_id, obligation_key=obligation_key, occurrence_key=occurrence_key, created_at=now))
+            db.flush()
+        return True
+    except IntegrityError:
+        return False
+
+
+def _schedule_birthday_rules(db: Session, rule: CommunicationRule, now: datetime, limit: int) -> int:
+    local_today = now.astimezone(ZoneInfo(rule.timezone or "Africa/Lagos")).date()
+    created = 0
+    users = db.execute(select(User, CustomerProfile).join(CustomerProfile, CustomerProfile.user_id == User.id).where(User.is_active.is_(True), User.role == "customer").limit(limit)).all()
+    for user, profile in users:
+        if not profile.date_of_birth:
+            continue
+        try:
+            birth_date = _date(profile.date_of_birth)
+        except ValueError:
+            continue
+        is_birthday = (birth_date.month, birth_date.day) == (local_today.month, local_today.day)
+        if birth_date.month == 2 and birth_date.day == 29 and not calendar.isleap(local_today.year):
+            is_birthday = (local_today.month, local_today.day) == (2, 28)
+        if not is_birthday:
+            continue
+        obligation_key = f"birthday:{local_today.year}"
+        if not _claim_rule_run(db, rule, user.id, obligation_key, str(local_today.year), now):
+            continue
+        template = _template(db, rule.template_code)
+        if not template:
+            continue
+        variables = {"first_name": user.first_name}
+        schedule_message(db, user=user, subject=render_template(template.subject, variables, _json(template.allowed_variables_json, [])), body=render_template(template.body, variables, _json(template.allowed_variables_json, [])), channels=_json(rule.channels_json, ["in_app"]), scheduled_at=_rule_send_time(rule, now), category="special_day", template_code=template.code, variables=variables, rule_id=rule.id, obligation_key=obligation_key, idempotency_key=f"{rule.code}:{user.id}:{local_today.year}")
+        created += 1
+    return created
+
+
+def _schedule_special_day_rules(db: Session, rule: CommunicationRule, now: datetime, limit: int) -> int:
+    """Schedule only occasions explicitly approved by an administrator."""
+    created = 0
+    customers = db.execute(select(User).where(User.is_active.is_(True), User.role == "customer").limit(limit)).scalars().all()
+    for occasion in db.scalars(select(CommunicationSpecialDay).where(CommunicationSpecialDay.enabled.is_(True))).all():
+        try:
+            configured_date = _date(occasion.occasion_date)
+            zone = ZoneInfo(occasion.timezone or rule.timezone or "Africa/Lagos")
+            local_today = now.astimezone(zone).date()
+        except (ValueError, KeyError):
+            continue
+        if occasion.recurrence == "annual":
+            eligible = (configured_date.month, configured_date.day) == (local_today.month, local_today.day)
+            occurrence_key = f"{local_today.year}"
+        else:
+            eligible = configured_date == local_today
+            occurrence_key = configured_date.isoformat()
+        if not eligible:
+            continue
+        template = _template(db, occasion.template_code or rule.template_code)
+        if template is None:
+            continue
+        send_at = _send_time(occasion.send_time, occasion.timezone, now)
+        channels = [channel for channel in _json(occasion.channels_json, _json(rule.channels_json, ["in_app"])) if channel in {"in_app", "email", "sms", "whatsapp"}]
+        for user in customers:
+            obligation_key = f"special-day:{occasion.code}:{user.id}"
+            if not _claim_rule_run(db, rule, user.id, obligation_key, occurrence_key, now):
+                continue
+            variables = {"first_name": user.first_name, "occasion_name": occasion.name}
+            schedule_message(
+                db,
+                user=user,
+                subject=render_template(template.subject, variables, _json(template.allowed_variables_json, [])),
+                body=render_template(template.body, variables, _json(template.allowed_variables_json, [])),
+                channels=channels,
+                scheduled_at=send_at,
+                category="special_day",
+                template_code=template.code,
+                variables=variables,
+                rule_id=rule.id,
+                obligation_key=obligation_key,
+                idempotency_key=f"{rule.code}:{occasion.code}:{user.id}:{occurrence_key}",
+            )
+            created += 1
+    return created
+
+
+def _schedule_special_days(db: Session, now: datetime, limit: int) -> int:
+    created = 0
+    for occasion in db.scalars(select(CommunicationSpecialDay).where(CommunicationSpecialDay.enabled.is_(True))).all():
+        try:
+            configured = _date(occasion.occasion_date)
+            local_today = now.astimezone(ZoneInfo(occasion.timezone or "Africa/Lagos")).date()
+        except (ValueError, KeyError):
+            continue
+        matches = (configured.month, configured.day) == (local_today.month, local_today.day) if occasion.recurrence == "annual" else configured == local_today
+        if not matches:
+            continue
+        template = _template(db, occasion.template_code)
+        if template is None:
+            continue
+        users = db.scalars(select(User).where(User.is_active.is_(True), User.role == "customer").limit(limit)).all()
+        for user in users:
+            variables = {"first_name": user.first_name, "occasion_name": occasion.name}
+            schedule_message(db, user=user, subject=render_template(template.subject, variables, _json(template.allowed_variables_json, [])), body=render_template(template.body, variables, _json(template.allowed_variables_json, [])), channels=_json(occasion.channels_json, ["in_app"]), scheduled_at=_rule_send_time(CommunicationRule(send_time=occasion.send_time, timezone=occasion.timezone), now), category="special_day", template_code=template.code, variables=variables, obligation_key=f"special-day:{occasion.code}:{local_today.year}", idempotency_key=f"special-day:{occasion.code}:{user.id}:{local_today.year}")
+            created += 1
+    return created
+
+
 def run_enabled_rules(db: Session, *, now: datetime | None = None, limit: int = 500) -> int:
     now = now or utcnow()
     created = 0
-    for rule in db.scalars(select(CommunicationRule).where(CommunicationRule.enabled.is_(True), CommunicationRule.kind == "repayment_reminder")).all():
+    state = automation_state(db)
+    if not state.automation_enabled or state.emergency_paused:
+        return 0
+    created += _schedule_special_days(db, now, limit)
+    for rule in db.scalars(select(CommunicationRule).where(CommunicationRule.enabled.is_(True))).all():
+        if rule.kind == "birthday":
+            created += _schedule_birthday_rules(db, rule, now, limit)
+            continue
+        if rule.kind == "special_day":
+            created += _schedule_special_day_rules(db, rule, now, limit)
+            continue
+        if rule.kind != "repayment_reminder":
+            continue
         for obligation in repayment_obligations(db, limit=limit):
             if obligation["status"] == "paid":
                 continue
-            if rule.code == "repayment-due-soon" and obligation["days_until_due"] != rule.days_offset:
+            if rule.code == "repayment-due-soon" and not (obligation["status"] == "upcoming" and 1 <= obligation["days_until_due"] <= rule.days_offset and (rule.repeat_interval_days <= 1 or (rule.days_offset - obligation["days_until_due"]) % rule.repeat_interval_days == 0)):
                 continue
-            if rule.code == "repayment-overdue-daily" and (obligation["status"] != "overdue" or abs(obligation["days_until_due"]) < (rule.overdue_aging_days or 0)):
+            if rule.code == "repayment-due-today" and not (obligation["status"] == "upcoming" and obligation["days_until_due"] == 0):
+                continue
+            if rule.code == "repayment-overdue-daily" and (obligation["status"] != "overdue" or abs(obligation["days_until_due"]) < (rule.overdue_aging_days or 0) or (rule.repeat_interval_days > 1 and (abs(obligation["days_until_due"]) - (rule.overdue_aging_days or 0)) % rule.repeat_interval_days != 0)):
                 continue
             occurrence = now.date().isoformat()
-            run = CommunicationRuleRun(rule_id=rule.id, user_id=obligation["customer_id"], obligation_key=f"loan-installment:{obligation['installment_id']}", occurrence_key=occurrence, created_at=now)
-            db.add(run)
-            try:
-                db.flush()
-            except IntegrityError:
-                db.rollback()
+            obligation_key = f"loan-installment:{obligation['installment_id']}"
+            if not _claim_rule_run(db, rule, obligation["customer_id"], obligation_key, occurrence, now):
                 continue
-            schedule_repayment_reminder(db, obligation, rule)
+            message = schedule_repayment_reminder(db, obligation, rule)
+            if message is not None:
+                message.scheduled_at = _rule_send_time(rule, now)
             created += 1
+    state.last_successful_evaluation_at = now
+    state.last_error = None
+    state.updated_at = now
     db.commit()
     return created

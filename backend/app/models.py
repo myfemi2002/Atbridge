@@ -24,7 +24,7 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    profile: Mapped["CustomerProfile | None"] = relationship(back_populates="user", uselist=False)
+    profile: Mapped["CustomerProfile | None"] = relationship(back_populates="user", uselist=False, foreign_keys="CustomerProfile.user_id")
 
 
 class SessionRecord(Base):
@@ -45,6 +45,7 @@ class PasswordResetToken(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    purpose: Mapped[str] = mapped_column(String(30), default="password_reset", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -107,11 +108,14 @@ class CustomerProfile(Base):
     kyc_status: Mapped[str] = mapped_column(String(30), default="pending")
     onboarding_stage: Mapped[int] = mapped_column(Integer, default=1)
     onboarding_status: Mapped[str] = mapped_column(String(40), default="draft", index=True)
+    registration_source: Mapped[str] = mapped_column(String(30), default="LEGACY_UNKNOWN", index=True)
+    created_by_admin_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    updated_by_admin_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     terms_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
     privacy_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
     terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     privacy_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    user: Mapped[User] = relationship(back_populates="profile")
+    user: Mapped[User] = relationship(back_populates="profile", foreign_keys=[user_id])
 
 
 class CustomerDocument(Base):
@@ -132,6 +136,25 @@ class CustomerDocument(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     version: Mapped[int] = mapped_column(Integer, default=1)
     supersedes_document_id: Mapped[int | None] = mapped_column(ForeignKey("customer_documents.id", ondelete="SET NULL"), nullable=True, index=True)
+    document_side: Mapped[str] = mapped_column(String(12), default="single", index=True)
+    submission_source: Mapped[str] = mapped_column(String(30), default="LEGACY_UNKNOWN", index=True)
+    capture_session_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    captured_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    capture_timestamp: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class IdentityCaptureSession(Base):
+    __tablename__ = "identity_capture_sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    actor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    document_type: Mapped[str] = mapped_column(String(60))
+    document_side: Mapped[str] = mapped_column(String(12), default="single")
+    source: Mapped[str] = mapped_column(String(30))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -724,6 +747,46 @@ class CommunicationRuleRun(Base):
     occurrence_key: Mapped[str] = mapped_column(String(180))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     __table_args__ = (UniqueConstraint("rule_id", "user_id", "obligation_key", "occurrence_key", name="uq_communication_rule_run"),)
+
+
+class CommunicationAutomationState(Base):
+    """Singleton state written by the supervised communication service."""
+
+    __tablename__ = "communication_automation_state"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    automation_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    emergency_paused: Mapped[bool] = mapped_column(Boolean, default=False)
+    timezone: Mapped[str] = mapped_column(String(64), default="Africa/Lagos")
+    worker_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    last_successful_evaluation_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_job_processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    next_evaluation_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class CommunicationSpecialDay(Base):
+    """Administrator-approved recurring or one-off greeting occasion."""
+
+    __tablename__ = "communication_special_days"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    occasion_date: Mapped[str] = mapped_column(String(10), index=True)
+    send_time: Mapped[str] = mapped_column(String(5), default="08:00")
+    timezone: Mapped[str] = mapped_column(String(64), default="Africa/Lagos")
+    template_code: Mapped[str] = mapped_column(String(120))
+    channels_json: Mapped[str] = mapped_column(Text, default='["in_app","email"]')
+    recurrence: Mapped[str] = mapped_column(String(16), default="annual")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
 class Role(Base):

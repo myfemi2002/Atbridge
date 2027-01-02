@@ -20,7 +20,7 @@ Atbridge Loan is a React/Vite frontend with a FastAPI/SQLAlchemy backend. The su
 1. Configure `backend/.env` and `frontend/.env`. This workspace includes local development values; on a fresh checkout, copy the corresponding `.env.example` files first. The backend `.env` currently uses the synthetic SQLite smoke database. Use PostgreSQL for application verification when credentials are available.
 2. Run `./scripts/setup-dev.ps1` from PowerShell.
 3. Set `ATBRIDGE_SUPERADMIN_EMAIL`, `ATBRIDGE_SUPERADMIN_NAME` and `ATBRIDGE_SUPERADMIN_PASSWORD` to the approved super-admin values, then run `./scripts/seed-dev.ps1`.
-4. Start the API with `./scripts/start-backend.ps1` and the UI with `./scripts/start-frontend.ps1`.
+4. Start the full local stack with `./scripts/start-all.ps1`. It starts the API, frontend and the supervised communication worker. For separate terminals, use `./scripts/start-backend.ps1`, `./scripts/start-communication-worker.ps1` and `./scripts/start-frontend.ps1`.
 
 ## URLs
 
@@ -39,8 +39,24 @@ Atbridge Loan is a React/Vite frontend with a FastAPI/SQLAlchemy backend. The su
 - API health: http://localhost:8000/api/v1/health
 - API readiness: http://localhost:8000/api/v1/ready
 - API docs: http://localhost:8000/docs
+- Communication management: http://127.0.0.1:5173/admin/communication
 
 The current SQLite smoke database is synthetic and is not a production data store. Uploaded development documents are kept under the ignored `private_uploads/` directory; production should use private object storage and malware scanning.
+
+## Automated communication operations
+
+Communication processing is database-backed and does not depend on an open
+browser or an administrator clicking a button. The supervised worker evaluates
+repayment, birthday and approved special-day rules, rechecks installment status
+before dispatch, processes the transactional email outbox, retries eligible
+failures and records a heartbeat in `communication_automation_state`.
+
+For a deployment that runs one process per service, use
+`python -m app.communication_worker --interval 30` as the managed worker
+command. The provided `backend/start.sh` starts the worker beside FastAPI for
+single-container deployments. Configure provider credentials, verified sender
+domains and webhook secrets before enabling live outbound delivery. Local and
+staging defaults keep email sandboxed.
 
 ## Dynamic offer letters
 
